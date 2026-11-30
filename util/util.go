@@ -67,17 +67,16 @@ func CreateKeyValuePairs(m map[string]string, prefix string, suffix string) ([]b
 }
 
 func ToList(value string) []string {
-	if value == "" || value == "[]" {
-		return []string{}
+	value = strings.TrimSpace(value)
+	value = strings.TrimSuffix(strings.TrimPrefix(value, "["), "]")
+	list := make([]string, 0)
+	for item := range strings.SplitSeq(value, ",") {
+		item = strings.Trim(strings.TrimSpace(item), "\"")
+		if item != "" {
+			list = append(list, item)
+		}
 	}
-	quotes := ""
-	if strings.Contains(value, "\"") {
-		quotes = "\""
-	}
-	value = strings.Trim(value, "\n")
-	value = strings.TrimPrefix(value, fmt.Sprintf("[%s", quotes))
-	value = strings.TrimSuffix(value, fmt.Sprintf("%s]", quotes))
-	return strings.Split(value, fmt.Sprintf("%s,%s", quotes, quotes))
+	return list
 }
 
 func EqualLists(a, b []string) bool {

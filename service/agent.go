@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 
 	"github.com/entigolabs/entigo-infralib-agent/common"
 	"github.com/entigolabs/entigo-infralib-agent/model"
@@ -19,15 +20,29 @@ type agent struct {
 	cloudPrefix    string
 	resources      model.Resources
 	terraformCache bool
+	vpcConfig      *model.VpcConfig
 }
 
-func NewAgent(resources model.Resources, terraformCache bool) Agent {
+func NewAgent(resources model.Resources, terraformCache bool, vpcConfig *model.VpcConfig) Agent {
 	return &agent{
 		name:           model.GetAgentPrefix(resources.GetCloudPrefix()),
 		cloudPrefix:    resources.GetCloudPrefix(),
 		resources:      resources,
 		terraformCache: terraformCache,
+		vpcConfig:      vpcConfig,
 	}
+}
+
+func AgentVpcConfig(vpc model.VPC) (*model.VpcConfig, error) {
+	if vpc.IsEmpty() {
+		return nil, nil
+	}
+	for _, value := range []string{vpc.Id, vpc.SubnetIds, vpc.SecurityGroupIds} {
+		if strings.Contains(value, "{{") {
+			return nil, fmt.Errorf("root vpc value %s contains an unresolved replacement tag, only config and custom output tags are supported", value)
+		}
+	}
+	return toVpcConfig(vpc), nil
 }
 
 func (a *agent) CreatePipeline(version string, start bool) error {
@@ -61,7 +76,7 @@ func (a *agent) createProject(version string, cmd common.Command) error {
 		_, err = a.updateProjectImage(project, version)
 		return err
 	}
-	return a.resources.GetBuilder().CreateAgentProject(projectName, a.cloudPrefix, version, cmd)
+	return a.resources.GetBuilder().CreateAgentProject(projectName, a.cloudPrefix, version, cmd, a.vpcConfig)
 }
 
 func (a *agent) UpdateProjectImage(version string, cmd common.Command, local bool) error {
@@ -103,11 +118,9 @@ func (a *agent) updateProjectImage(project *model.Project, version string) (bool
 		image = model.AgentImageAzure
 	}
 	tfCache := strconv.FormatBool(a.terraformCache)
-	if project.Image == image+":"+version && tfCache == project.TerraformCache {
-		return false, nil
-	}
-	err := a.resources.GetBuilder().UpdateAgentProject(project.Name, version, a.cloudPrefix)
-	if err != nil {
+	updated := project.Image != image+":"+version || tfCache != project.TerraformCache
+	err := a.resources.GetBuilder().UpdateAgentProject(project.Name, version, a.cloudPrefix, a.vpcConfig)
+	if err != nil || !updated {
 		return false, err
 	}
 	log.Printf("Updated Agent %s %s image version to %s\n", a.resources.GetProjectService(), project.Name, version)

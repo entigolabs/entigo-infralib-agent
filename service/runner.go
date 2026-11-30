@@ -98,11 +98,15 @@ func (r *Runner) Run() (err error) {
 	defer r.notifyTerminationIfCanceled()
 	r.manager.Campaign(r.ctx, model.CampaignStatusStarted, r.minResources, r.command, nil)
 
+	agentVpcConfig, err := AgentVpcConfig(r.rootConfig.Vpc)
+	if err != nil {
+		return r.notifyError(err)
+	}
 	resources, err := r.provider.SetupResources(r.manager, r.rootConfig)
 	if err != nil {
 		return r.notifyError(fmt.Errorf("failed to setup resources: %s", err))
 	}
-	err = r.updateAgentJob(resources)
+	err = r.updateAgentJob(resources, agentVpcConfig)
 	if err != nil {
 		return r.notifyError(fmt.Errorf("failed to update agent job: %s", err))
 	}
@@ -163,12 +167,12 @@ func (r *Runner) disconnectBackend(err error) {
 	}
 }
 
-func (r *Runner) updateAgentJob(resources model.Resources) error {
+func (r *Runner) updateAgentJob(resources model.Resources, vpcConfig *model.VpcConfig) error {
 	if r.flags.Pipeline.Type == string(common.PipelineTypeLocal) {
 		return nil
 	}
 	pipelineFlags := ProcessPipelineFlags(r.flags.Pipeline)
-	agent := NewAgent(resources, *pipelineFlags.TerraformCache.Value)
+	agent := NewAgent(resources, *pipelineFlags.TerraformCache.Value, vpcConfig)
 	return agent.UpdateProjectImage(r.rootConfig.AgentVersion, r.command, r.provider.IsRunningLocally())
 }
 

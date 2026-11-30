@@ -1103,10 +1103,14 @@ func (u *updater) getVpcConfig(step model.Step) *model.VpcConfig {
 	if !*step.Vpc.Attach {
 		return nil
 	}
+	return toVpcConfig(step.Vpc)
+}
+
+func toVpcConfig(vpc model.VPC) *model.VpcConfig {
 	return &model.VpcConfig{
-		VpcId:            &step.Vpc.Id,
-		Subnets:          util.ToList(step.Vpc.SubnetIds),
-		SecurityGroupIds: util.ToList(step.Vpc.SecurityGroupIds),
+		VpcId:            &vpc.Id,
+		Subnets:          util.ToList(vpc.SubnetIds),
+		SecurityGroupIds: util.ToList(vpc.SecurityGroupIds),
 	}
 }
 

@@ -177,9 +177,9 @@ func RegisterApproval(registry ApprovalRegistry, step string, approver Approver)
 
 type Builder interface {
 	CreateProject(projectName, repoURL, stepName string, step Step, imageVersion, imageSource string, vpcConfig *VpcConfig, authSources map[string]SourceAuth) error
-	CreateAgentProject(projectName string, awsPrefix string, imageVersion string, cmd common.Command) error
+	CreateAgentProject(projectName string, awsPrefix string, imageVersion string, cmd common.Command, vpcConfig *VpcConfig) error
 	GetProject(projectName string) (*Project, error)
-	UpdateAgentProject(projectName, version, cloudPrefix string) error
+	UpdateAgentProject(projectName, version, cloudPrefix string, vpcConfig *VpcConfig) error
 	UpdateProject(projectName, repoURL, stepName string, step Step, imageVersion, imageSource string, vpcConfig *VpcConfig, authSources map[string]SourceAuth) error
 	DeleteProject(projectName string, step Step) error
 }

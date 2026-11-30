@@ -143,7 +143,7 @@ func (b *builder) getEnvironmentVariables(projectName, stepName, bucket string) 
 	}}
 }
 
-func (b *builder) CreateAgentProject(projectName string, awsPrefix string, imageVersion string, cmd common.Command) error {
+func (b *builder) CreateAgentProject(projectName string, awsPrefix string, imageVersion string, cmd common.Command, vpcConfig *model.VpcConfig) error {
 	spec, err := agentBuildSpec(cmd)
 	if err != nil {
 		return err
@@ -153,6 +153,7 @@ func (b *builder) CreateAgentProject(projectName string, awsPrefix string, image
 		TimeoutInMinutes: aws.Int32(480),
 		ServiceRole:      aws.String(b.buildRoleArn),
 		Artifacts:        &types.ProjectArtifacts{Type: types.ArtifactsTypeNoArtifacts},
+		VpcConfig:        getAwsVpcConfig(vpcConfig),
 		Environment: &types.ProjectEnvironment{
 			ComputeType:              types.ComputeTypeBuildGeneral1Small,
 			Image:                    aws.String(model.AgentImage + ":" + imageVersion),
@@ -234,7 +235,7 @@ func (b *builder) getProject(projectName string) (*types.Project, error) {
 	return &projects.Projects[0], nil
 }
 
-func (b *builder) UpdateAgentProject(projectName string, version string, awsPrefix string) error {
+func (b *builder) UpdateAgentProject(projectName string, version string, awsPrefix string, vpcConfig *model.VpcConfig) error {
 	project, err := b.getProject(projectName)
 	if err != nil {
 		return err
@@ -242,13 +243,50 @@ func (b *builder) UpdateAgentProject(projectName string, version string, awsPref
 	if project == nil {
 		return fmt.Errorf("project %s not found", projectName)
 	}
-	project.Environment.Image = aws.String(fmt.Sprintf("%s:%s", model.AgentImage, version))
-	project.Environment.EnvironmentVariables = getAgentEnvVars(awsPrefix, b.terraformCache)
+	image := fmt.Sprintf("%s:%s", model.AgentImage, version)
+	envVars := getAgentEnvVars(awsPrefix, b.terraformCache)
+	awsVpcConfig := getAwsVpcConfig(vpcConfig)
+	vpcChanged := awsVpcChanged(project.VpcConfig, awsVpcConfig)
+	if !vpcChanged && aws.ToString(project.Environment.Image) == image &&
+		sameEnvVars(project.Environment.EnvironmentVariables, envVars) {
+		return nil
+	}
+	if !vpcChanged {
+		awsVpcConfig = project.VpcConfig
+	} else if awsVpcConfig == nil {
+		awsVpcConfig = &types.VpcConfig{}
+	}
+	project.Environment.Image = aws.String(image)
+	project.Environment.EnvironmentVariables = envVars
 	_, err = b.codeBuild.UpdateProject(b.ctx, &codebuild.UpdateProjectInput{
 		Name:        aws.String(projectName),
+		VpcConfig:   awsVpcConfig,
 		Environment: project.Environment,
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("failed to update CodeBuild project %s: %w", projectName, err)
+	}
+	if vpcChanged {
+		logProjectChanges(projectName, false, true, awsVpcConfig, nil)
+	}
+	return nil
+}
+
+func sameEnvVars(current, desired []types.EnvironmentVariable) bool {
+	if len(current) != len(desired) {
+		return false
+	}
+	values := make(map[string]string, len(current))
+	for _, env := range current {
+		values[aws.ToString(env.Name)] = aws.ToString(env.Value)
+	}
+	for _, env := range desired {
+		value, ok := values[aws.ToString(env.Name)]
+		if !ok || value != aws.ToString(env.Value) {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *builder) UpdateProject(projectName, _, _ string, _ model.Step, imageVersion, imageSource string, vpcConfig *model.VpcConfig, _ map[string]model.SourceAuth) error {
@@ -261,11 +299,7 @@ func (b *builder) UpdateProject(projectName, _, _ string, _ model.Step, imageVer
 	}
 
 	awsVpcConfig := getAwsVpcConfig(vpcConfig)
-	vpcChanged := (awsVpcConfig != nil && (project.VpcConfig == nil ||
-		(project.VpcConfig.VpcId == nil || *project.VpcConfig.VpcId != *awsVpcConfig.VpcId) ||
-		!util.EqualLists(project.VpcConfig.Subnets, awsVpcConfig.Subnets) ||
-		!util.EqualLists(project.VpcConfig.SecurityGroupIds, awsVpcConfig.SecurityGroupIds))) ||
-		(awsVpcConfig == nil && project.VpcConfig != nil)
+	vpcChanged := awsVpcChanged(project.VpcConfig, awsVpcConfig)
 
 	image := getImage(imageVersion, imageSource)
 	imageChanged := project.Environment != nil && project.Environment.Image != nil && *project.Environment.Image != *image
@@ -325,6 +359,15 @@ func (b *builder) DeleteProject(projectName string, _ model.Step) error {
 	}
 	log.Printf("Deleted CodeBuild project %s\n", projectName)
 	return nil
+}
+
+func awsVpcChanged(current, desired *types.VpcConfig) bool {
+	if desired == nil {
+		return current != nil && current.VpcId != nil
+	}
+	return current == nil || current.VpcId == nil || *current.VpcId != aws.ToString(desired.VpcId) ||
+		!util.EqualLists(current.Subnets, desired.Subnets) ||
+		!util.EqualLists(current.SecurityGroupIds, desired.SecurityGroupIds)
 }
 
 func getAwsVpcConfig(vpcConfig *model.VpcConfig) *types.VpcConfig {

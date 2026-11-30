@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -502,18 +503,18 @@ func processSources(config *model.Config) {
 
 func processSteps(config *model.Config, providerType model.ProviderType) {
 	for i, step := range config.Steps {
-		processStepVpcAttach(&step, providerType)
-		processStepVpcIds(&step, providerType)
+		processStepVpcAttach(&step, providerType, config.Vpc)
+		processStepVpcIds(&step, providerType, config.Vpc)
 		config.Steps[i] = step
 	}
 }
 
-func processStepVpcAttach(step *model.Step, providerType model.ProviderType) {
+func processStepVpcAttach(step *model.Step, providerType model.ProviderType, rootVpc model.VPC) {
 	if step.Type == model.StepTypeArgoCD && step.KubernetesClusterName == "" {
 		step.KubernetesClusterName = getKubernetesClusterName(providerType)
 	}
 	if step.Vpc.Attach == nil {
-		step.Vpc.Attach = new(step.Type == model.StepTypeArgoCD)
+		step.Vpc.Attach = new(step.Type == model.StepTypeArgoCD || !rootVpc.IsEmpty())
 	}
 }
 
@@ -530,8 +531,14 @@ func getKubernetesClusterName(providerType model.ProviderType) string {
 	}
 }
 
-func processStepVpcIds(step *model.Step, providerType model.ProviderType) {
+func processStepVpcIds(step *model.Step, providerType model.ProviderType, rootVpc model.VPC) {
 	if !*step.Vpc.Attach {
+		return
+	}
+	if !rootVpc.IsEmpty() {
+		step.Vpc.Id = cmp.Or(step.Vpc.Id, rootVpc.Id)
+		step.Vpc.SubnetIds = cmp.Or(step.Vpc.SubnetIds, rootVpc.SubnetIds)
+		step.Vpc.SecurityGroupIds = cmp.Or(step.Vpc.SecurityGroupIds, rootVpc.SecurityGroupIds)
 		return
 	}
 	switch providerType {

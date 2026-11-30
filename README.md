@@ -653,6 +653,10 @@ provider:
   kubernetes:
     ignore_annotations: []string
     ignore_labels: []string
+vpc:
+  id: string
+  subnet_ids: multiline string
+  security_group_ids: multiline string
 steps:
   - name: string
     type: terraform | argocd-apps
@@ -744,6 +748,10 @@ Source version is overwritten by module version. Default version is **stable** w
   * inputs - variables for provider tf file
   * aws - aws provider default, ignore tags and endpoints to add
   * kubernetes - kubernetes provider ignore annotations and labels to add
+* vpc - default vpc for the agent run and update jobs and for the steps. Steps attach to it unless `attach` is set to `false`, step vpc fields override the matching root fields and the module output based step defaults are only used without a root vpc. Only config and custom output replacement tags are supported, because the agent jobs are created before any module outputs exist. Removing it also removes the vpc from the agent jobs. Oracle agent pipelines only pick up changes on bootstrap. Azure agent jobs move to the Container Apps environment of the subnet, which must already exist; a job with a running execution isn't moved, run bootstrap after it finishes
+  * id - vpc id, gcloud network name
+  * subnet_ids - subnet ids, only the first one is used for gcloud, oracle and azure
+  * security_group_ids - security group ids, oracle uses them as NSG ids, not used by gcloud and azure
 * steps - list of steps to execute
   * name - name of the step
   * type - type of the step `terraform | argocd-apps`
@@ -753,10 +761,10 @@ Source version is overwritten by module version. Default version is **stable** w
   * base_image_source - source of Entigo Infralib Base Image to use
   * base_image_version - image version of Entigo Infralib Base Image to use, default uses the newest module version
   * vpc - vpc values to add
-    * attach - attach vpc to code build/cloud run job, if other fields are empty then uses default vpc based on typed output of a vpc module, default **nil**. When nil, the value will be set based on the step type, for `argocd-apps` steps the value will be set to `true`
-    * id - vpc id for code build/cloud run job, gcloud default `{{ .toutput.vpc.vpc_name }}`, aws default `{{ .toutput.vpc.vpc_id }}`
-    * subnet_ids - vpc subnet ids for code build/cloud run job/container instance, gcloud default `[{{ .toutput.vpc.private_subnets[0] }}]`, aws default `[{{ .toptout.vpc.control_subnets | .toutput.vpc.private_subnets }}]`, oracle no default (a step that attaches its own vpc must set this, otherwise the container runs in the agent's bootstrap subnet), azure default `[{{ .toutput.vpc.pipeline_subnets[0] }}]` (the step runs in the Container Apps environment that already uses the first subnet, the agent doesn't create one)
-    * security_group_ids - vpc security group ids for code build/cloud run job, gcloud no default, aws default `[{{ .toutput.vpc.pipeline_security_group }}]`
+    * attach - attach vpc to code build/cloud run job, empty fields are filled from the root vpc or, without a root vpc, from the typed output of a vpc module, default **nil**. When nil, the value is `true` for `argocd-apps` steps and for all steps when the root vpc is set
+    * id - vpc id for code build/cloud run job, gcloud default `{{ .toutput.vpc.vpc_name }}`, aws, oracle and azure default `{{ .toutput.vpc.vpc_id }}`
+    * subnet_ids - vpc subnet ids for code build/cloud run job/container instance, gcloud default `[{{ .toutput.vpc.private_subnets[0] }}]`, aws default `[{{ .toptout.vpc.control_subnets | .toutput.vpc.private_subnets }}]`, oracle default `[{{ .toutput.vpc.private_subnets[0] }}]`, azure default `[{{ .toutput.vpc.container_apps_subnets[0] }}]` (the step runs in the Container Apps environment that already uses the first subnet, the agent doesn't create one)
+    * security_group_ids - vpc security group ids for code build/cloud run job, oracle NSG ids, aws default `[{{ .toutput.vpc.pipeline_security_group }}]`, others no default, not used by gcloud and azure
   * kubernetes_cluster_name - kubernetes cluster name for argocd-apps steps, gcloud default `{{ .toutput.gke.cluster_name }}`, aws default `{{ .toutput.eks.cluster_name }}`
   * argocd_namespace - kubernetes namespace for argocd-apps steps, default **argocd**
   * modules - list of modules to apply

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -237,7 +238,7 @@ func (b *Builder) createJob(projectName string, bucket string, stepName string, 
 	return err
 }
 
-func (b *Builder) CreateAgentProject(projectName string, awsPrefix string, imageVersion string, cmd common.Command) error {
+func (b *Builder) CreateAgentProject(projectName string, awsPrefix string, imageVersion string, cmd common.Command, vpcConfig *model.VpcConfig) error {
 	jobOp, err := b.client.CreateJob(b.ctx, &runpb.CreateJobRequest{
 		Parent: fmt.Sprintf("projects/%s/locations/%s", b.projectId, b.location),
 		Job: &runpb.Job{
@@ -265,6 +266,7 @@ func (b *Builder) CreateAgentProject(projectName string, awsPrefix string, image
 					Retries:        &runpb.TaskTemplate_MaxRetries{MaxRetries: 0},
 					Timeout:        &durationpb.Duration{Seconds: 86400},
 					ServiceAccount: b.serviceAccount,
+					VpcAccess:      getGCloudVpcAccess(vpcConfig),
 				},
 			},
 			LaunchStage: api.LaunchStage_BETA,
@@ -320,7 +322,7 @@ func (b *Builder) GetProject(projectName string) (*model.Project, error) {
 	}, nil
 }
 
-func (b *Builder) UpdateAgentProject(projectName string, version string, cloudPrefix string) error {
+func (b *Builder) UpdateAgentProject(projectName string, version string, cloudPrefix string, vpcConfig *model.VpcConfig) error {
 	job, err := b.getJob(projectName)
 	if err != nil {
 		return err
@@ -328,10 +330,61 @@ func (b *Builder) UpdateAgentProject(projectName string, version string, cloudPr
 	if job == nil {
 		return fmt.Errorf("job %s not found", projectName)
 	}
-	job.Template.Template.Containers[0].Image = fmt.Sprintf("%s:%s", model.AgentImageGCloud, version)
-	job.Template.Template.Containers[0].Env = b.getAgentEnvVars(cloudPrefix)
-	_, err = b.client.UpdateJob(b.ctx, &runpb.UpdateJobRequest{Job: job})
-	return err
+	template := job.Template.Template
+	container := template.Containers[0]
+	image := fmt.Sprintf("%s:%s", model.AgentImageGCloud, version)
+	env := b.getAgentEnvVars(cloudPrefix)
+	vpcAccess := getGCloudVpcAccess(vpcConfig)
+	vpcChanged := !sameVpcAccess(template.VpcAccess, vpcAccess)
+	if !vpcChanged && container.Image == image && sameEnvVars(container.Env, env) {
+		return nil
+	}
+	container.Image = image
+	container.Env = env
+	template.VpcAccess = vpcAccess
+	jobOp, err := b.client.UpdateJob(b.ctx, &runpb.UpdateJobRequest{Job: job})
+	if err != nil {
+		return fmt.Errorf("failed to update job %s: %w", projectName, err)
+	}
+	if _, err = jobOp.Wait(b.ctx); err != nil {
+		return fmt.Errorf("failed to update job %s: %w", projectName, err)
+	}
+	if vpcChanged {
+		log.Printf("Updated Cloud Run job %s vpc\n", projectName)
+	}
+	return nil
+}
+
+func sameEnvVars(current, desired []*runpb.EnvVar) bool {
+	if len(current) != len(desired) {
+		return false
+	}
+	values := make(map[string]string, len(current))
+	for _, env := range current {
+		values[env.Name] = env.GetValue()
+	}
+	for _, env := range desired {
+		value, ok := values[env.Name]
+		if !ok || value != env.GetValue() {
+			return false
+		}
+	}
+	return true
+}
+
+func sameVpcAccess(current, desired *runpb.VpcAccess) bool {
+	currentInterfaces := current.GetNetworkInterfaces()
+	desiredInterfaces := desired.GetNetworkInterfaces()
+	if len(currentInterfaces) != len(desiredInterfaces) {
+		return false
+	}
+	for i := range currentInterfaces {
+		if path.Base(currentInterfaces[i].GetNetwork()) != path.Base(desiredInterfaces[i].GetNetwork()) ||
+			path.Base(currentInterfaces[i].GetSubnetwork()) != path.Base(desiredInterfaces[i].GetSubnetwork()) {
+			return false
+		}
+	}
+	return len(desiredInterfaces) == 0 || current.GetEgress() == desired.GetEgress()
 }
 
 func (b *Builder) UpdateProject(projectName, bucket, stepName string, step model.Step, imageVersion, imageSource string, vpcConfig *model.VpcConfig, authSources map[string]model.SourceAuth) error {
