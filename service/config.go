@@ -69,7 +69,19 @@ func GetRootConfig(ssm model.SSM, prefix, configFile string, bucket model.Bucket
 	if err != nil {
 		return config, err
 	}
-	return replaceConfigValues(ssm, prefix, config)
+	config, err = replaceConfigValues(ssm, prefix, config)
+	if err != nil {
+		return config, err
+	}
+	if configFile != "" {
+		err = AddCertFilesFromFolder(&config, filepath.Dir(configFile)+"/")
+	} else {
+		err = AddCertFilesFromBucket(&config, bucket)
+	}
+	if err != nil {
+		return config, err
+	}
+	return config, addNotifierCABundles(&config)
 }
 
 func GetBaseConfig(prefix, configFile string, bucket model.Bucket) (model.Config, error) {
@@ -98,6 +110,9 @@ func GetLocalConfig(ssm model.SSM, prefix, configFile string, bucket model.Bucke
 	reserveAppsFiles(config)
 	basePath := filepath.Dir(configFile) + "/"
 	if err = AddCertFilesFromFolder(&config, basePath); err != nil {
+		return config, err
+	}
+	if err = addNotifierCABundles(&config); err != nil {
 		return config, err
 	}
 	if err = AddStepsFilesFromFolder(&config, basePath); err != nil {
@@ -347,6 +362,9 @@ func GetRemoteConfig(ssm model.SSM, prefix string, bucket model.Bucket, addInput
 	if err = AddCertFilesFromBucket(&config, bucket); err != nil {
 		return config, err
 	}
+	if err = addNotifierCABundles(&config); err != nil {
+		return config, err
+	}
 	if err = AddStepsFilesFromBucket(&config, bucket); err != nil {
 		return config, err
 	}
@@ -389,6 +407,20 @@ func AddCertFilesFromBucket(config *model.Config, bucket model.Bucket) error {
 			Name:    file,
 			Content: fileBytes,
 		})
+	}
+	return nil
+}
+
+func addNotifierCABundles(config *model.Config) error {
+	for _, notifier := range config.Notifications {
+		if notifier.Api == nil || notifier.Api.CAFile == "" {
+			continue
+		}
+		CABundle, err := getCABundle(notifier.Api.CAFile, config.Certs)
+		if err != nil {
+			return fmt.Errorf("configNotifier %s: %v", notifier.Name, err)
+		}
+		notifier.Api.CABundle = CABundle
 	}
 	return nil
 }

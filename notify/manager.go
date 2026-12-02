@@ -11,6 +11,7 @@ import (
 	"github.com/entigolabs/entigo-infralib-agent/common"
 	"github.com/entigolabs/entigo-infralib-agent/model"
 	"github.com/entigolabs/entigo-infralib-agent/notify/api"
+	"github.com/entigolabs/entigo-infralib-agent/util"
 	"github.com/google/uuid"
 )
 
@@ -35,6 +36,10 @@ func createNotifiers(ctx context.Context, configNotifiers []model.ConfigNotifica
 	notifiers := make([]model.Notifier, 0)
 	for _, configNotifier := range configNotifiers {
 		notifier, err := createNotifier(ctx, configNotifier, campaignId)
+		if errors.Is(err, util.ErrOAuthToken) {
+			slog.Warn(common.PrefixWarning(fmt.Sprintf("Notifier %s disabled: %s", configNotifier.Name, err)))
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("configNotifier %s: %w", configNotifier.Name, err)
 		}

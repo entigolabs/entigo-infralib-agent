@@ -267,7 +267,7 @@ func upsertWrapperConfig(notifiers []model.ConfigNotification, prefix string, ss
 	// Marshal as single-line JSON, not YAML: the value is stored as a cloud secret
 	// and, on Oracle, delivered through an OCI DevOps vaultVariable that is truncated
 	// at the first newline. Multi-line YAML value would reach the container missing
-	// wrapper_url. JSON is a YAML subset, so the wrapper still parses it with yaml.Unmarshal.
+	// wrapper_url. JSON also carries the resolved ca_bundle, which is excluded from YAML.
 	notifierJSON, err := json.Marshal(notifierApi)
 	if err != nil {
 		return false, fmt.Errorf("failed to marshal wrapper notifier config: %v", err)

@@ -22,11 +22,15 @@ type API struct {
 }
 
 func NewApi(ctx context.Context, baseNotifier model.BaseNotifier, configApi model.NotificationApi, campaignId uuid.UUID) (*API, error) {
-	tokenSource, err := util.GetTokenSource(ctx, configApi.OAuth)
+	baseClient, err := util.NewHTTPClient(configApi.Insecure, configApi.CABundle)
 	if err != nil {
 		return nil, err
 	}
-	httpClient := NewHttpClient(ctx, 30*time.Second, 3, tokenSource, configApi.Headers)
+	tokenSource, err := util.GetTokenSource(ctx, configApi.OAuth, baseClient)
+	if err != nil {
+		return nil, err
+	}
+	httpClient := NewHttpClient(ctx, 30*time.Second, 3, baseClient, tokenSource, configApi.Headers)
 	apiClient, err := NewClient(configApi.URL, WithHTTPClient(httpClient))
 	if err != nil {
 		return nil, err

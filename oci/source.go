@@ -5,8 +5,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -456,17 +454,11 @@ func newHTTPClient(insecure bool, CABundle []byte) (*http.Client, error) {
 	if !insecure && len(CABundle) == 0 {
 		return retry.DefaultClient, nil
 	}
-	tlsConfig := &tls.Config{InsecureSkipVerify: insecure}
-	if len(CABundle) > 0 {
-		pool, err := x509.SystemCertPool()
-		if err != nil || pool == nil {
-			pool = x509.NewCertPool()
-		}
-		if !pool.AppendCertsFromPEM(CABundle) {
-			return nil, fmt.Errorf("failed to append CA bundle to cert pool")
-		}
-		tlsConfig.RootCAs = pool
+	tlsConfig, err := util.NewTLSConfig(CABundle)
+	if err != nil {
+		return nil, err
 	}
+	tlsConfig.InsecureSkipVerify = insecure
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = tlsConfig
 	return &http.Client{Transport: retry.NewTransport(transport)}, nil

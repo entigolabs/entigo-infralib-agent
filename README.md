@@ -628,6 +628,8 @@ notifications:
     api:
       url: string
       wrapper_url: string
+      insecure: bool
+      ca_file: string
       headers: map[string]string
       oauth:
         client_id: string
@@ -730,6 +732,8 @@ Source version is overwritten by module version. Default version is **stable** w
   * api - send notifications to a custom API
     * url - url for the api
     * wrapper_url - optional, enables gRPC connection while provisioning for sending logs and plan summaries. Full URL of the backend endpoint (`https://host[:port][/path]`). The path segment is preserved and prepended to gRPC method names. When omitted, [provision](#provision) runs the entrypoint transparently. When set, the config is stored in Secret Manager and injected into each pipeline execution as the `WRAPPER_CONFIG` env var.
+    * insecure - optional, skip certificate verification for the api and oauth token url, use plaintext for the wrapper gRPC connection, default **false**
+    * ca_file - optional, name of the CA certificate file in the `./ca-certificates` folder to trust for the api, wrapper and oauth token url connections
     * headers - key-value pair of headers to add to the request
     * oauth - optional oauth2 configuration for the api
   * slack - send notifications to slack

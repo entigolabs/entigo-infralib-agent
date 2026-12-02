@@ -101,6 +101,8 @@ type NotificationApi struct {
 	Headers    map[string]string `yaml:"headers,omitempty" json:"headers,omitempty"`
 	OAuth      *ApiOauth         `yaml:"oauth,omitempty" json:"oauth,omitempty"`
 	Insecure   bool              `yaml:"insecure,omitempty" json:"insecure,omitempty"`
+	CAFile     string            `yaml:"ca_file,omitempty" json:"-"`
+	CABundle   []byte            `yaml:"-" json:"ca_bundle,omitempty"`
 }
 
 type ApiOauth struct {

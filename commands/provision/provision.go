@@ -2,6 +2,7 @@ package provision
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -33,6 +34,9 @@ func parseConfig(raw string) (*model.NotificationApi, error) {
 		return nil, nil
 	}
 	var config model.NotificationApi
+	if err := json.Unmarshal([]byte(raw), &config); err == nil {
+		return &config, nil
+	}
 	if err := yaml.Unmarshal([]byte(raw), &config); err != nil {
 		return nil, fmt.Errorf("failed to parse wrapper config: %w", err)
 	}
