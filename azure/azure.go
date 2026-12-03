@@ -164,7 +164,10 @@ func (a *azureService) SetupMinimalResources() (model.Resources, error) {
 }
 
 func (a *azureService) SetupResources(manager model.NotificationManager, config model.Config) (model.Resources, error) {
-	if err := a.registerProviders([]string{"Microsoft.Insights", "Microsoft.Network"}); err != nil {
+	err := a.registerProviders([]string{"Microsoft.App", "Microsoft.Compute", "Microsoft.ContainerRegistry",
+		"Microsoft.ContainerService", "Microsoft.Insights", "Microsoft.KeyVault", "Microsoft.ManagedIdentity",
+		"Microsoft.Network", "Microsoft.OperationalInsights", "Microsoft.ServiceNetworking", "Microsoft.Storage"})
+	if err != nil {
 		return nil, err
 	}
 	if a.pipeline.Type == string(common.PipelineTypeLocal) {
