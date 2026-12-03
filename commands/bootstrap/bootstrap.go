@@ -25,6 +25,10 @@ func Bootstrap(ctx context.Context, flags *common.Flags) error {
 	if err != nil {
 		return err
 	}
+	agentVpcConfig, err := service.AgentVpcConfig(config.Vpc)
+	if err != nil {
+		return err
+	}
 	manager, err := notify.NewNotificationManager(ctx, config.Notifications, uuid.New())
 	if err != nil {
 		return err
@@ -39,7 +43,7 @@ func Bootstrap(ctx context.Context, flags *common.Flags) error {
 	}
 
 	log.Printf("Agent version: %s\n", agentVersion)
-	agent := service.NewAgent(resources, getTerraformCache(flags.Pipeline))
+	agent := service.NewAgent(resources, getTerraformCache(flags.Pipeline), agentVpcConfig)
 	return agent.CreatePipeline(agentVersion, flags.Start)
 }
 

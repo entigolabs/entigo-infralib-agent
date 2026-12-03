@@ -111,24 +111,26 @@ func (b *Builder) UpdateProject(projectName, repoURL, stepName string, step mode
 	return b.CreateProject(projectName, repoURL, stepName, step, imageVersion, imageSource, vpcConfig, authSources)
 }
 
-func (b *Builder) CreateAgentProject(projectName string, _ string, imageVersion string, cmd common.Command) error {
+func (b *Builder) CreateAgentProject(projectName string, _ string, imageVersion string, cmd common.Command, vpcConfig *model.VpcConfig) error {
 	b.storeProject(projectName, &containerProject{
-		Image:    getImage(imageVersion, model.AgentImageOracle),
-		AgentCmd: cmd,
+		Image:     getImage(imageVersion, model.AgentImageOracle),
+		VpcConfig: vpcConfig,
+		AgentCmd:  cmd,
 	})
 	return nil
 }
 
-func (b *Builder) UpdateAgentProject(projectName, version, _ string) error {
+func (b *Builder) UpdateAgentProject(projectName, version, _ string, vpcConfig *model.VpcConfig) error {
 	project, err := b.getProject(projectName)
 	if err != nil {
 		return err
 	}
 	if project == nil {
-		return b.CreateAgentProject(projectName, b.cloudPrefix, version, common.RunCommand)
+		return b.CreateAgentProject(projectName, b.cloudPrefix, version, common.RunCommand, vpcConfig)
 	}
 	updated := *project
 	updated.Image = getImage(version, model.AgentImageOracle)
+	updated.VpcConfig = vpcConfig
 	b.storeProject(projectName, &updated)
 	return nil
 }
@@ -219,7 +221,7 @@ func (b *Builder) ensureAgentPipelines(agentPrefix string) error {
 		}
 		params := b.nonSecretParams(projectName, "", model.Step{}, project)
 		group.Go(func() error {
-			_, err := b.devopsBuild.ensurePipeline(projectName, specFile, project.Image, params, nil, nil)
+			_, err := b.devopsBuild.ensurePipeline(projectName, specFile, project.Image, params, nil, project.VpcConfig)
 			return err
 		})
 	}

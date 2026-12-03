@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -159,9 +160,13 @@ func (b *Builder) DeleteProject(projectName string, step model.Step) error {
 	return nil
 }
 
-func (b *Builder) CreateAgentProject(projectName, _, imageVersion string, cmd common.Command) error {
+func (b *Builder) CreateAgentProject(projectName, _, imageVersion string, cmd common.Command, vpcConfig *model.VpcConfig) error {
+	environmentId, err := b.environment.ForSubnet(stepSubnet(vpcConfig))
+	if err != nil {
+		return err
+	}
 	cron := b.agentSchedule(cmd)
-	if err := b.ensureJob(jobName(projectName, ""), b.environment.Id(), b.agentContainer(imageVersion, cmd), nil, cron); err != nil {
+	if err = b.ensureJob(jobName(projectName, ""), environmentId, b.agentContainer(imageVersion, cmd), nil, cron); err != nil {
 		return err
 	}
 	if cron != nil && b.manager != nil {
@@ -170,7 +175,7 @@ func (b *Builder) CreateAgentProject(projectName, _, imageVersion string, cmd co
 	return nil
 }
 
-func (b *Builder) UpdateAgentProject(projectName, version, _ string) error {
+func (b *Builder) UpdateAgentProject(projectName, version, _ string, vpcConfig *model.VpcConfig) error {
 	name := jobName(projectName, "")
 	job, err := b.getJob(name)
 	if err != nil {
@@ -179,8 +184,61 @@ func (b *Builder) UpdateAgentProject(projectName, version, _ string) error {
 	if job == nil {
 		return fmt.Errorf("job %s not found", name)
 	}
+	current, err := jobContainer(name, job)
+	if err != nil {
+		return err
+	}
+	environmentId, err := b.environment.ForSubnet(stepSubnet(vpcConfig))
+	if err != nil {
+		return err
+	}
+	currentEnvironmentId := ""
+	if job.Properties.EnvironmentID != nil {
+		currentEnvironmentId = *job.Properties.EnvironmentID
+	}
+	if !strings.EqualFold(currentEnvironmentId, environmentId) {
+		running, err := b.hasActiveExecution(name)
+		if err != nil {
+			return err
+		}
+		if running {
+			slog.Warn(common.PrefixWarning(fmt.Sprintf("Container apps job %s can't move to environment %s while it has a running execution, run bootstrap after it finishes to move it",
+				name, environmentId)))
+			environmentId = currentEnvironmentId
+		}
+	}
 	cmd := common.Command(strings.TrimPrefix(projectName, model.GetAgentPrefix(b.cloudPrefix)+"-"))
-	return b.ensureJob(name, b.environment.Id(), b.agentContainer(version, cmd), nil, b.agentSchedule(cmd))
+	container := b.agentContainer(version, cmd)
+	cron := b.agentSchedule(cmd)
+	if strings.EqualFold(currentEnvironmentId, environmentId) && *current.Image == *container.Image &&
+		sameEnvVars(current.Env, container.Env) && scheduleCron(job) == stringValue(cron) {
+		return nil
+	}
+	return b.ensureJob(name, environmentId, container, nil, cron)
+}
+
+func sameEnvVars(current, desired []*armappcontainers.EnvironmentVar) bool {
+	if len(current) != len(desired) {
+		return false
+	}
+	values := make(map[string]string, len(current))
+	for _, env := range current {
+		values[stringValue(env.Name)] = stringValue(env.Value)
+	}
+	for _, env := range desired {
+		value, ok := values[stringValue(env.Name)]
+		if !ok || value != stringValue(env.Value) {
+			return false
+		}
+	}
+	return true
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func (b *Builder) agentSchedule(cmd common.Command) *string {
@@ -537,6 +595,26 @@ func (b *Builder) executionNames(job string) (map[string]bool, error) {
 		}
 	}
 	return names, nil
+}
+
+func (b *Builder) hasActiveExecution(job string) (bool, error) {
+	pager := b.executions.NewListPager(b.resourceGroup, job, nil)
+	for pager.More() {
+		page, err := pager.NextPage(b.ctx)
+		if err != nil {
+			return false, fmt.Errorf("failed to list executions of job %s: %w", job, err)
+		}
+		for _, execution := range page.Value {
+			if execution.Properties == nil || execution.Properties.Status == nil {
+				continue
+			}
+			switch *execution.Properties.Status {
+			case armappcontainers.JobExecutionRunningStateRunning, armappcontainers.JobExecutionRunningStateProcessing:
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // newExecution returns an execution of the job that isn't among the known ones, if any.

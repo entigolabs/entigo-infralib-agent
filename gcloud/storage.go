@@ -14,9 +14,12 @@ import (
 	"github.com/entigolabs/entigo-infralib-agent/model"
 	"github.com/entigolabs/entigo-infralib-agent/util"
 	"github.com/googleapis/gax-go/v2"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 )
+
+const bucketDeleteConcurrency = 50
 
 type GStorage struct {
 	ctx           context.Context
@@ -84,27 +87,42 @@ func (g *GStorage) Delete() error {
 		return nil
 	}
 	log.Printf("Emptying bucket %s...\n", g.bucket)
-	it := g.bucketHandle.Objects(g.ctx, &storage.Query{
-		Versions: true,
-	})
-	for {
-		attrs, err := it.Next()
-		if errors.Is(err, iterator.Done) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		err = g.bucketHandle.Object(attrs.Name).Generation(attrs.Generation).Delete(g.ctx)
-		if err != nil {
-			return err
-		}
+	if err = g.emptyBucket(); err != nil {
+		return err
 	}
 	err = g.bucketHandle.Delete(g.ctx)
 	if err == nil {
 		log.Printf("Deleted GCloud Storage Bucket %s\n", g.bucket)
 	}
 	return err
+}
+
+func (g *GStorage) emptyBucket() error {
+	query := &storage.Query{Versions: true}
+	if err := query.SetAttrSelection([]string{"Name", "Generation"}); err != nil {
+		return err
+	}
+	group, ctx := errgroup.WithContext(g.ctx)
+	group.SetLimit(bucketDeleteConcurrency)
+	it := g.bucketHandle.Objects(ctx, query)
+	for {
+		attrs, err := it.Next()
+		if errors.Is(err, iterator.Done) {
+			break
+		}
+		if err != nil {
+			_ = group.Wait()
+			return err
+		}
+		group.Go(func() error {
+			err := g.bucketHandle.Object(attrs.Name).Generation(attrs.Generation).Delete(ctx)
+			if errors.Is(err, storage.ErrObjectNotExist) {
+				return nil
+			}
+			return err
+		})
+	}
+	return group.Wait()
 }
 
 func (g *GStorage) BucketExists() (bool, error) {

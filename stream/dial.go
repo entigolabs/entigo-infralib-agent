@@ -2,7 +2,6 @@ package stream
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/url"
@@ -20,7 +19,11 @@ func dial(ctx context.Context, api *model.NotificationApi, insecureGRPC bool) (*
 	if err != nil {
 		return nil, err
 	}
-	ts, err := util.GetTokenSource(ctx, api.OAuth)
+	httpClient, err := util.NewHTTPClient(insecureGRPC, api.CABundle)
+	if err != nil {
+		return nil, err
+	}
+	ts, err := util.GetTokenSource(ctx, api.OAuth, httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +40,11 @@ func dial(ctx context.Context, api *model.NotificationApi, insecureGRPC bool) (*
 	if insecureGRPC {
 		dialOpts = append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	} else {
-		dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{})))
+		tlsConfig, err := util.NewTLSConfig(api.CABundle)
+		if err != nil {
+			return nil, err
+		}
+		dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
 	}
 
 	conn, err := grpc.NewClient(host, dialOpts...)

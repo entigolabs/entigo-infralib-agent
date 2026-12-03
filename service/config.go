@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -68,7 +69,19 @@ func GetRootConfig(ssm model.SSM, prefix, configFile string, bucket model.Bucket
 	if err != nil {
 		return config, err
 	}
-	return replaceConfigValues(ssm, prefix, config)
+	config, err = replaceConfigValues(ssm, prefix, config)
+	if err != nil {
+		return config, err
+	}
+	if configFile != "" {
+		err = AddCertFilesFromFolder(&config, filepath.Dir(configFile)+"/")
+	} else {
+		err = AddCertFilesFromBucket(&config, bucket)
+	}
+	if err != nil {
+		return config, err
+	}
+	return config, addNotifierCABundles(&config)
 }
 
 func GetBaseConfig(prefix, configFile string, bucket model.Bucket) (model.Config, error) {
@@ -97,6 +110,9 @@ func GetLocalConfig(ssm model.SSM, prefix, configFile string, bucket model.Bucke
 	reserveAppsFiles(config)
 	basePath := filepath.Dir(configFile) + "/"
 	if err = AddCertFilesFromFolder(&config, basePath); err != nil {
+		return config, err
+	}
+	if err = addNotifierCABundles(&config); err != nil {
 		return config, err
 	}
 	if err = AddStepsFilesFromFolder(&config, basePath); err != nil {
@@ -346,6 +362,9 @@ func GetRemoteConfig(ssm model.SSM, prefix string, bucket model.Bucket, addInput
 	if err = AddCertFilesFromBucket(&config, bucket); err != nil {
 		return config, err
 	}
+	if err = addNotifierCABundles(&config); err != nil {
+		return config, err
+	}
 	if err = AddStepsFilesFromBucket(&config, bucket); err != nil {
 		return config, err
 	}
@@ -388,6 +407,20 @@ func AddCertFilesFromBucket(config *model.Config, bucket model.Bucket) error {
 			Name:    file,
 			Content: fileBytes,
 		})
+	}
+	return nil
+}
+
+func addNotifierCABundles(config *model.Config) error {
+	for _, notifier := range config.Notifications {
+		if notifier.Api == nil || notifier.Api.CAFile == "" {
+			continue
+		}
+		CABundle, err := getCABundle(notifier.Api.CAFile, config.Certs)
+		if err != nil {
+			return fmt.Errorf("configNotifier %s: %v", notifier.Name, err)
+		}
+		notifier.Api.CABundle = CABundle
 	}
 	return nil
 }
@@ -502,18 +535,18 @@ func processSources(config *model.Config) {
 
 func processSteps(config *model.Config, providerType model.ProviderType) {
 	for i, step := range config.Steps {
-		processStepVpcAttach(&step, providerType)
-		processStepVpcIds(&step, providerType)
+		processStepVpcAttach(&step, providerType, config.Vpc)
+		processStepVpcIds(&step, providerType, config.Vpc)
 		config.Steps[i] = step
 	}
 }
 
-func processStepVpcAttach(step *model.Step, providerType model.ProviderType) {
+func processStepVpcAttach(step *model.Step, providerType model.ProviderType, rootVpc model.VPC) {
 	if step.Type == model.StepTypeArgoCD && step.KubernetesClusterName == "" {
 		step.KubernetesClusterName = getKubernetesClusterName(providerType)
 	}
 	if step.Vpc.Attach == nil {
-		step.Vpc.Attach = new(step.Type == model.StepTypeArgoCD)
+		step.Vpc.Attach = new(step.Type == model.StepTypeArgoCD || !rootVpc.IsEmpty())
 	}
 }
 
@@ -530,8 +563,14 @@ func getKubernetesClusterName(providerType model.ProviderType) string {
 	}
 }
 
-func processStepVpcIds(step *model.Step, providerType model.ProviderType) {
+func processStepVpcIds(step *model.Step, providerType model.ProviderType, rootVpc model.VPC) {
 	if !*step.Vpc.Attach {
+		return
+	}
+	if !rootVpc.IsEmpty() {
+		step.Vpc.Id = cmp.Or(step.Vpc.Id, rootVpc.Id)
+		step.Vpc.SubnetIds = cmp.Or(step.Vpc.SubnetIds, rootVpc.SubnetIds)
+		step.Vpc.SecurityGroupIds = cmp.Or(step.Vpc.SecurityGroupIds, rootVpc.SecurityGroupIds)
 		return
 	}
 	switch providerType {

@@ -21,12 +21,10 @@ type HttpClient struct {
 	headers map[string]string
 }
 
-func NewHttpClient(ctx context.Context, timeout time.Duration, retries int, source oauth2.TokenSource, headers map[string]string) *HttpClient {
-	var client *http.Client
-	if source == nil {
-		client = &http.Client{}
-	} else {
-		client = oauth2.NewClient(ctx, source)
+func NewHttpClient(ctx context.Context, timeout time.Duration, retries int, base *http.Client, source oauth2.TokenSource, headers map[string]string) *HttpClient {
+	client := base
+	if source != nil {
+		client = oauth2.NewClient(context.WithValue(ctx, oauth2.HTTPClient, base), source)
 	}
 	return &HttpClient{
 		client:  client,

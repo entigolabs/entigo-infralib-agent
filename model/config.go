@@ -22,6 +22,7 @@ type Config struct {
 	Notifications    []ConfigNotification `yaml:"notifications,omitempty"`
 	Schedule         Schedule             `yaml:"schedule,omitempty"`
 	Provider         Provider             `yaml:"provider,omitempty"`
+	Vpc              VPC                  `yaml:"vpc,omitempty"`
 	Steps            []Step               `yaml:"steps,omitempty"`
 	Certs            []File               `yaml:"-"`
 }
@@ -100,6 +101,8 @@ type NotificationApi struct {
 	Headers    map[string]string `yaml:"headers,omitempty" json:"headers,omitempty"`
 	OAuth      *ApiOauth         `yaml:"oauth,omitempty" json:"oauth,omitempty"`
 	Insecure   bool              `yaml:"insecure,omitempty" json:"insecure,omitempty"`
+	CAFile     string            `yaml:"ca_file,omitempty" json:"-"`
+	CABundle   []byte            `yaml:"-" json:"ca_bundle,omitempty"`
 }
 
 type ApiOauth struct {
@@ -151,6 +154,10 @@ type VPC struct {
 	Id               string `yaml:"id,omitempty"`
 	SubnetIds        string `yaml:"subnet_ids,omitempty"`
 	SecurityGroupIds string `yaml:"security_group_ids,omitempty"`
+}
+
+func (v VPC) IsEmpty() bool {
+	return v.Id == "" && v.SubnetIds == "" && v.SecurityGroupIds == ""
 }
 
 type Provider struct {

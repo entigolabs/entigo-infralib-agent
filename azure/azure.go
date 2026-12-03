@@ -164,6 +164,12 @@ func (a *azureService) SetupMinimalResources() (model.Resources, error) {
 }
 
 func (a *azureService) SetupResources(manager model.NotificationManager, config model.Config) (model.Resources, error) {
+	err := a.registerProviders([]string{"Microsoft.App", "Microsoft.Compute", "Microsoft.ContainerRegistry",
+		"Microsoft.ContainerService", "Microsoft.Insights", "Microsoft.KeyVault", "Microsoft.ManagedIdentity",
+		"Microsoft.Network", "Microsoft.OperationalInsights", "Microsoft.ServiceNetworking", "Microsoft.Storage"})
+	if err != nil {
+		return nil, err
+	}
 	if a.pipeline.Type == string(common.PipelineTypeLocal) {
 		return a.SetupMinimalResources()
 	}
@@ -214,6 +220,17 @@ func (a *azureService) SetupResources(manager model.NotificationManager, config 
 	resources.Pipeline = pipeline
 	a.resources = resources
 	return a.resources, nil
+}
+
+func (a *azureService) registerProviders(namespaces []string) error {
+	providers, err := NewProviders(a.ctx, a.credential, a.subscriptionId)
+	if err != nil {
+		return fmt.Errorf("failed to create resource providers client: %w", err)
+	}
+	if err = providers.Register(namespaces); err != nil {
+		return fmt.Errorf("failed to register resource providers: %w", err)
+	}
+	return nil
 }
 
 // assignJobRole gives the job identity Owner, like the AWS build role's AdministratorAccess, since
