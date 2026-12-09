@@ -418,7 +418,7 @@ OPTIONS:
 * role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * yes - skip confirmation prompt (default: **false**) [$YES]
 * delete-bucket - delete the bucket used by OpenTofu state (default: **false**) [$DELETE_BUCKET]. For Oracle, the agent-owned KMS vault and key that encrypt the bucket are scheduled for deletion (revertible in the console for ~7 days) only when the bucket is deleted.
-* delete-service-account - delete the service account created by service-account command (default: **false**) [$DELETE_SERVICE_ACCOUNT]
+* delete-service-account - delete the service account created by service-account command (default: **false**). On Azure the app registration is also purged from deleted items, which needs the Application Administrator or Cloud Application Administrator role, otherwise it stays restorable for 30 days. [$DELETE_SERVICE_ACCOUNT]
 
 Example
 ```bash
@@ -432,7 +432,7 @@ This account can be used for running the agent in a CI/CD pipeline.
 
 On Oracle Cloud the account is a user in a group whose compartment-scoped policy grants only what a steady-state run needs — no policy management and no KMS/bucket creation, so it runs an already-bootstrapped deployment but cannot bootstrap one or widen its own access. The command itself needs a tenancy administrator, since OCI creates users and groups only in the tenancy root.
 
-On Azure the account is a managed identity `<prefix>-sa` with Contributor, Key Vault Administrator and Storage Blob Data Contributor on the agent's resource group. Like the other providers it runs an already-bootstrapped deployment but cannot bootstrap one, since that creates role assignments. It signs in through a federated credential, see trust-role.
+On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`, either with Contributor, Key Vault Administrator and Storage Blob Data Contributor on the agent's resource group. Like the other providers it runs an already-bootstrapped deployment but cannot bootstrap one, since that creates role assignments. The command generates a self-signed certificate valid for 100 years and uploads only its public part. When an app management policy limits certificate lifetime, the certificate is regenerated with the longest lifetime the policy allows, which needs the Global Reader role to read the policy. It outputs the client, tenant and subscription ids and a PEM file with the certificate and its private key. Save the PEM to a file and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH` to run the agent as the service account. Rerun with rotate-credentials to replace all previous certificates. Creating the app registration needs the right to register applications: the tenant default for member users, otherwise the Application Developer role, or the `Application.ReadWrite.OwnedBy` Microsoft Graph permission when the command runs as a service principal.
 
 Optionally, prefix will be used to pull the config and config is used to check for an encryption module. If present, the created key will be encrypted with customer encryption. More info in [Encryption](#encryption).
 
@@ -455,8 +455,8 @@ OPTIONS:
 * azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
 * role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * rotate-credentials - optional, generate new credentials for an existing service account, default **false**. **Warning!** This will delete any previous keys. [$ROTATE_CREDENTIALS]
-* trust-role - optional, instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. `serviceAccount:email` or `user:email`. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste `~/.oci/config` profile. Required for Azure, where the service account is a managed identity with no secrets: the value is `<oidc issuer url>|<subject>`, e.g. `https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main`, and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login. [$TRUST_ROLE]
-* remove-user - optional, used with trust-role, removes an existing service account user in AWS or credentials in GCloud, default **false**. [$REMOVE_USER]
+* trust-role - optional, instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. `serviceAccount:email` or `user:email`. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste `~/.oci/config` profile. On Azure creates a managed identity instead, which has no secrets, so the CI/CD system signs in with its own OIDC token: the value is `<oidc issuer url>|<subject>`, e.g. `https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main`, and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login. [$TRUST_ROLE]
+* remove-user - optional, used with trust-role, removes an existing service account user in AWS, credentials in GCloud or the app registration in Azure, default **false**. [$REMOVE_USER]
 
 Example
 ```bash

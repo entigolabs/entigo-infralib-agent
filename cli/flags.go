@@ -460,7 +460,7 @@ var removeUserFlag = cli.BoolFlag{
 	Name:        "remove-user",
 	Aliases:     []string{"ru"},
 	Sources:     cli.EnvVars("REMOVE_USER"),
-	Usage:       "remove existing aws user when using trusted role",
+	Usage:       "remove existing aws user, gcloud keys or azure app registration when using trusted role",
 	Value:       false,
 	Destination: &flags.ServiceAccount.RemoveUser,
 	Required:    false,
@@ -472,7 +472,7 @@ var trustRoleFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("TRUST_ROLE"),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "aws arn or gcloud email for allowing assume role",
+	Usage:       "aws arn, gcloud principal or azure \"<oidc issuer url>|<subject>\" to trust instead of generating keys",
 	Destination: &flags.ServiceAccount.TrustRole,
 	Required:    false,
 }
