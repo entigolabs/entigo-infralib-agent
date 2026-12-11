@@ -189,20 +189,22 @@ func (g *GStorage) GetFile(file string) ([]byte, error) {
 }
 
 func (g *GStorage) DeleteFiles(files []string) error {
+	group, ctx := errgroup.WithContext(g.ctx)
+	group.SetLimit(bucketDeleteConcurrency)
 	for _, file := range files {
-		err := g.bucketHandle.Object(file).Delete(g.ctx)
-		if err != nil {
-			return err
-		}
+		group.Go(func() error {
+			return g.deleteFile(ctx, file)
+		})
 	}
-	return nil
+	return group.Wait()
 }
 
 func (g *GStorage) DeleteFile(file string) error {
-	err := g.bucketHandle.Object(file).Delete(g.ctx)
-	if err == nil {
-		return nil
-	}
+	return g.deleteFile(g.ctx, file)
+}
+
+func (g *GStorage) deleteFile(ctx context.Context, file string) error {
+	err := g.bucketHandle.Object(file).Delete(ctx)
 	if errors.Is(err, storage.ErrObjectNotExist) {
 		return nil
 	}
