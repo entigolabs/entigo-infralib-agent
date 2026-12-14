@@ -98,6 +98,10 @@ continues to work without it.
     * [Destroy](#destroy)
     * [Delete](#delete)
     * [Service Account](#service-account)
+      * [Oracle service account](#oracle-service-account)
+      * [Azure service account](#azure-service-account)
+      * [AWS service account](#aws-service-account)
+      * [Google Cloud service account](#google-cloud-service-account)
     * [Pull](#pull)
     * [State](#state)
     * [Custom Parameters](#custom-parameters)
@@ -430,6 +434,35 @@ bin/ei-agent delete --config=config.yaml --prefix=infralib
 Creates a service account and a key for the account. Key will be outputted to the stdout.
 This account can be used for running the agent in a CI/CD pipeline.
 
+Optionally, prefix will be used to pull the config and config is used to check for an encryption module. If present, the created key will be encrypted with customer encryption. More info in [Encryption](#encryption).
+
+OPTIONS:
+* config - config file path and name, only needed when overriding an existing config [$CONFIG]
+* prefix - prefix used when creating cloud resources [$PREFIX]
+* project-id - project id used when creating gcloud resources [$PROJECT_ID]
+* location - location used when creating gcloud resources [$LOCATION]
+* zone - zone used in gcloud run jobs [$ZONE]
+* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
+* oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
+* oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
+* oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
+* azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
+* azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* rotate-credentials - optional, generate new credentials for an existing service account, default **false**. **Warning!** This will delete any previous keys. [$ROTATE_CREDENTIALS]
+* trust-role - optional, instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. `serviceAccount:email` or `user:email`. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste `~/.oci/config` profile. On Azure creates a managed identity instead, which has no secrets, so the CI/CD system signs in with its own OIDC token: the value is `<oidc issuer url>|<subject>`, e.g. `https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main`, and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login. [$TRUST_ROLE]
+* remove-user - optional, used with trust-role, removes an existing service account user in AWS, credentials in GCloud or the app registration in Azure, default **false**. [$REMOVE_USER]
+
+Example
+```bash
+bin/ei-agent service-account --prefix=infralib
+```
+
+#### Oracle service account
+
 On Oracle Cloud the account is a user `<prefix>-sa` in the group `<prefix>-sa-group`, with the compartment policy `<prefix>-sa`. It can't manage policies, keys or buckets, so it can't bootstrap or widen its own access. The command needs a tenancy administrator, since OCI creates users and groups only in the tenancy root.
 
 | Permissions | Resources | Why |
@@ -449,6 +482,8 @@ The other policies are created by bootstrap:
 | `<prefix>-infralib-kms` | Object Storage service | `use keys` on the agent key | Bucket encryption |
 | `<prefix>-infralib-agent` | the user running the agent, or `ORACLE_AGENT_GROUP` | the agent's own calls | Bootstrap with only `manage policies`, see [Requirements](#requirements) |
 
+#### Azure service account
+
 On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`. It can't bootstrap, since that creates role assignments. The certificate is self-signed and valid for 100 years, or as long as an app management policy allows, which needs the Global Reader role to read. The command outputs the client, tenant and subscription IDs and a PEM file with the certificate and private key: save it and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH`. Registering the app needs the tenant default user rights, the Application Developer role, or `Application.ReadWrite.OwnedBy` when run as a service principal.
 
 | Role | Scope | Why |
@@ -463,6 +498,8 @@ The other identities are created by bootstrap:
 |----------|---------|-------|-----|
 | `<prefix>-agent`, or `azure-managed-identity-id` | Container Apps jobs | Owner on the subscription (Contributor if Owner can't be assigned), Key Vault Administrator, Storage Blob Data Contributor | Runs OpenTofu, which also creates role assignments |
 | `<prefix>-storage` | storage account | Key Vault Crypto Service Encryption User | Storage encryption with the agent key |
+
+#### AWS service account
 
 On AWS the account is an IAM user `<prefix>-service-account-<region>` with access keys, or with trust-role an IAM role of the same name. Both get the policy `<prefix>-service-account-<region>`. It can't create IAM roles, so it can't bootstrap. OpenTofu runs in CodeBuild as the build role, not as this account.
 
@@ -492,6 +529,10 @@ The other roles are created by bootstrap:
 | `<prefix>-pipeline-<region>` | CodePipeline | `<prefix>-pipeline-<region>` | Read the bucket, start builds |
 | `<prefix>-agent-schedule-<region>` | EventBridge Scheduler | `codepipeline:StartPipelineExecution` | Scheduled run and update |
 
+On AWS the config sources are used to grant pull access to private Amazon ECR sources without a username, scoped to the repositories under the source path. When only prefix is given and the bucket or its config doesn't exist, no ECR access is granted. Rerun the command after adding such a source.
+
+#### Google Cloud service account
+
 On Google Cloud the account is a service account `<prefix>-sa-<location>` with a key, or with trust-role the given principal gets `roles/iam.serviceAccountTokenCreator` to impersonate it. OpenTofu runs in Cloud Run jobs as the agent service account, not as this account.
 
 | Role | Scope | Why |
@@ -505,35 +546,6 @@ The other service account is created by bootstrap:
 | Service account | Used by | Roles | Why |
 |-----------------|---------|-------|-----|
 | `<prefix>-agent-<location>`, max 30 characters | Cloud Run, Cloud Deploy, Cloud Scheduler | Project: `editor`, `iam.securityAdmin`, `iam.serviceAccountAdmin`, `container.admin`, `secretmanager.secretAccessor`, `iam.roleAdmin`, `servicenetworking.networksAdmin`<br>Itself: `editor`, `iam.securityAdmin`, `iam.serviceAccountAdmin` | Runs OpenTofu: GKE, service accounts, roles, IAM bindings, service networking |
-
-Optionally, prefix will be used to pull the config and config is used to check for an encryption module. If present, the created key will be encrypted with customer encryption. More info in [Encryption](#encryption).
-
-On AWS the config sources are used to grant pull access to private Amazon ECR sources without a username, scoped to the repositories under the source path. When only prefix is given and the bucket or its config doesn't exist, no ECR access is granted. Rerun the command after adding such a source.
-
-OPTIONS:
-* config - config file path and name, only needed when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources [$PREFIX]
-* project-id - project id used when creating gcloud resources [$PROJECT_ID]
-* location - location used when creating gcloud resources [$LOCATION]
-* zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
-* oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
-* oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
-* oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
-* oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
-* azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
-* azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
-* rotate-credentials - optional, generate new credentials for an existing service account, default **false**. **Warning!** This will delete any previous keys. [$ROTATE_CREDENTIALS]
-* trust-role - optional, instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. `serviceAccount:email` or `user:email`. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste `~/.oci/config` profile. On Azure creates a managed identity instead, which has no secrets, so the CI/CD system signs in with its own OIDC token: the value is `<oidc issuer url>|<subject>`, e.g. `https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main`, and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login. [$TRUST_ROLE]
-* remove-user - optional, used with trust-role, removes an existing service account user in AWS, credentials in GCloud or the app registration in Azure, default **false**. [$REMOVE_USER]
-
-Example
-```bash
-bin/ei-agent service-account --prefix=infralib
-```
 
 ### pull
 
