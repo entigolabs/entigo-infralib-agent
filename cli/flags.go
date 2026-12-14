@@ -41,7 +41,7 @@ func appendCmdSpecificFlags(baseFlags []cli.Flag, cmd common.Command) []cli.Flag
 		return append(append(baseFlags, getProviderFlags()...), &terraformCacheFlag, &startFlag)
 	case common.DestroyCommand:
 		return append(append(baseFlags, getProviderFlags()...), &yesFlag, &stepsFlag, &pipelineTypeFlag, &logsPathFlag,
-			&printLogsFlag)
+			&printLogsFlag, &deletePipelinesFlag)
 	case common.AddCustomCommand:
 		return append(append(baseFlags, getProviderFlags()...), &keyFlag, &valueFlag, &overwriteFlag)
 	case common.DeleteCustomCommand, common.GetCustomCommand:
@@ -297,6 +297,14 @@ var deleteSAFlag = cli.BoolFlag{
 	Sources:     cli.EnvVars("DELETE_SERVICE_ACCOUNT"),
 	Usage:       "delete the service account created by service-account command",
 	Destination: &flags.Delete.DeleteServiceAccount,
+}
+
+var deletePipelinesFlag = cli.BoolFlag{
+	Name:        "delete-pipelines",
+	Aliases:     []string{"dp"},
+	Sources:     cli.EnvVars("DELETE_PIPELINES"),
+	Usage:       "delete the step pipelines after a successful destroy",
+	Destination: &flags.Delete.DeletePipelines,
 }
 
 var stepsFlag = cli.StringSliceFlag{

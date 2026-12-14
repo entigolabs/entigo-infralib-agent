@@ -385,6 +385,7 @@ OPTIONS:
 * role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * yes - skip confirmation prompt (default: **false**) [$YES]
 * steps - **optional** comma separated list of steps to destroy [$STEPS]
+* delete-pipelines - delete the step pipelines after the step is destroyed successfully (default: **false**) [$DELETE_PIPELINES]. Needed when a later destroyed step removes resources used by the pipelines of earlier destroyed steps, e.g. the Azure container apps environment for the VPN.
 * pipeline-type - pipeline execution type (local | cloud), local is meant to be run inside the infralib image (default: **cloud**) [$PIPELINE_TYPE]
 * print-logs - print OpenTofu/helm logs to stdout when using local execution (default: **true**) [$PRINT_LOGS]
 * logs-path - **optional** path for storing OpenTofu/helm  logs when running local pipelines [$LOGS_PATH]
