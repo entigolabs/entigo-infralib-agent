@@ -434,6 +434,37 @@ On Oracle Cloud the account is a user in a group whose compartment-scoped policy
 
 On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`, either with Contributor, Key Vault Administrator and Storage Blob Data Contributor on the agent's resource group. Like the other providers it runs an already-bootstrapped deployment but cannot bootstrap one, since that creates role assignments. The command generates a self-signed certificate valid for 100 years and uploads only its public part. When an app management policy limits certificate lifetime, the certificate is regenerated with the longest lifetime the policy allows, which needs the Global Reader role to read the policy. It outputs the client, tenant and subscription ids and a PEM file with the certificate and its private key. Save the PEM to a file and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH` to run the agent as the service account. Rerun with rotate-credentials to replace all previous certificates. Creating the app registration needs the right to register applications: the tenant default for member users, otherwise the Application Developer role, or the `Application.ReadWrite.OwnedBy` Microsoft Graph permission when the command runs as a service principal.
 
+On AWS the account is an IAM user `<prefix>-service-account-<region>` with access keys, or with trust-role an IAM role of the same name that the given principal can assume. Both get the customer managed policy `<prefix>-service-account-<region>`. It allows operating the resources created by bootstrap but not creating IAM roles, so the account can run an already-bootstrapped deployment but cannot bootstrap one. The OpenTofu plans and applies run in CodeBuild as the build role, not as the service account.
+
+| Permissions | Resources | Why |
+|-------------|-----------|-----|
+| `s3:GetObject*`, `PutObject`, `DeleteObject*`, `ListBucket*` | agent bucket | Read the config, write the generated module code, plan files and OpenTofu state |
+| `s3:Get/PutBucketPolicy`, `Get/PutEncryptionConfiguration`, `PutBucketVersioning`, `Get/PutLifecycleConfiguration`, `PutBucketTagging` | agent bucket | Keep the bucket settings up to date, including customer encryption from the [encryption](#encryption) module |
+| `codebuild:CreateProject`, `UpdateProject`, `BatchGetProjects` | `<prefix>-*` projects | Create and update a plan and apply project for each step |
+| `codepipeline:CreatePipeline`, `UpdatePipeline`, `GetPipeline*`, `TagResource` | `<prefix>-*` pipelines | Create and update a pipeline for each step |
+| `codepipeline:StartPipelineExecution`, `StopPipelineExecution`, `GetPipelineExecution`, `ListPipelineExecutions`, `ListActionExecutions` | `<prefix>-*` pipelines | Run the steps and follow their progress |
+| `codepipeline:PutApprovalResult` | `<prefix>-*` pipelines | Approve the apply stage automatically when the step's approve setting allows it |
+| `codepipeline:DisableStageTransition` | `<prefix>-*` pipelines | Stop a new pipeline from running on its own before the agent starts it with the right variables |
+| `iam:GetRole`, `iam:PassRole` | build, pipeline and schedule roles | Check that the roles exist and assign them to the projects, pipelines and schedules |
+| `iam:CreateServiceLinkedRole` | `AWSServiceRoleForAutoScaling` | Make sure the Auto Scaling service-linked role exists, which EKS node groups need |
+| `dynamodb:DescribeTable` | OpenTofu lock table | Check that the lock table exists |
+| `logs:DescribeLogGroups`, `DescribeLogStreams`, `GetLogEvents` | log groups, `<prefix>-log` | Find the build logs and show them in the agent output |
+| `logs:AssociateKmsKey`, `PutRetentionPolicy` | `<prefix>-log` | Set the log group encryption and retention |
+| `ssm:GetParameter` | all parameters | Resolve `{{ .output-custom.key }}` tags, where the key is any parameter name, and module outputs under `/entigo-infralib` |
+| `secretsmanager:*Secret*`, `PutSecretValue`, `TagResource` | `entigo-infralib-*` secrets | Store the private source credentials and the notification config for the builds |
+| `kms:Decrypt`, `GenerateDataKey` | account keys | Read and write the bucket, parameters and secrets when they use customer encryption |
+| `scheduler:Get/Create/Update/DeleteSchedule` | run and update schedules | Manage the schedules from the config |
+| `ecr:GetAuthorizationToken`, `ecr:BatchGetImage` and other pull actions | private ECR sources | Pull modules from private ECR sources without a username |
+| `sts:GetCallerIdentity`, `organizations:DescribeOrganization` | `*` | Read the account and organization IDs for `{{ .agent.accountId }}` and `{{ .agent.organizationId }}` |
+
+The other roles are created by bootstrap and assumed by AWS services, not by the service account:
+
+| Role | Trusted by | Permissions | Why |
+|------|------------|-------------|-----|
+| `<prefix>-build-<region>` | `codebuild.amazonaws.com` | `AdministratorAccess` and `<prefix>-build-<region>` | Runs OpenTofu, which creates any resource the modules contain, including IAM roles |
+| `<prefix>-pipeline-<region>` | `codepipeline.amazonaws.com` | `<prefix>-pipeline-<region>` | Reads the bucket and starts the CodeBuild builds |
+| `<prefix>-agent-schedule-<region>` | `scheduler.amazonaws.com` | `codepipeline:StartPipelineExecution` | Starts the run and update pipelines on schedule |
+
 Optionally, prefix will be used to pull the config and config is used to check for an encryption module. If present, the created key will be encrypted with customer encryption. More info in [Encryption](#encryption).
 
 On AWS the config sources are used to grant pull access to private Amazon ECR sources without a username, scoped to the repositories under the source path. When only prefix is given and the bucket or its config doesn't exist, no ECR access is granted. Rerun the command after adding such a source.
