@@ -3,6 +3,7 @@ package oracle
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -29,6 +30,10 @@ const (
 	// stops rejecting its secret mutations with 409 IncorrectState; 3 min wasn't enough.
 	secretCancelTimeout = 10 * time.Minute
 )
+
+// errSecretPendingDeletion is returned by readSecret for a secret scheduled for deletion,
+// e.g. by its vault's deletion cascade, which the agent leaves for the user to restore.
+var errSecretPendingDeletion = errors.New("pending deletion")
 
 // readRetryPolicy is the SDK default minus IncorrectState, which a pending-deletion secret
 // returns permanently — retrying it only stalls each read for ~1.5 min.
@@ -123,6 +128,9 @@ func (s *SSM) AddEncryptionKeyId(_ string) {}
 
 func (s *SSM) GetParameter(name string) (*model.Parameter, error) {
 	value, found, err := s.readSecret(sanitizeKey(name))
+	if errors.Is(err, errSecretPendingDeletion) {
+		return nil, &model.ParameterNotFoundError{Name: name, Err: err}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +222,7 @@ func (s *SSM) ensureSecret(name, value string) (string, error) {
 	// a transient state (e.g. UPDATING from a prior write) can't be trusted to read.
 	if state == vault.SecretSummaryLifecycleStateActive {
 		current, ok, err := s.readSecret(key)
-		if err != nil {
+		if err != nil && !errors.Is(err, errSecretPendingDeletion) {
 			return "", err
 		}
 		if ok && current == value {
@@ -408,7 +416,43 @@ func (s *SSM) secretOCID(name string) (string, error) {
 	return "", nil
 }
 
+// readSecret retries a 409 IncorrectState on a secret that isn't pending deletion: a
+// just-revived vault rejects its secrets' reads until the secrets service catches up.
 func (s *SSM) readSecret(name string) (string, bool, error) {
+	deadline := time.Now().Add(secretCancelTimeout)
+	logged := false
+	for {
+		value, found, err := s.getSecretBundle(name)
+		if !isIncorrectState(err) {
+			return value, found, err
+		}
+		// A secret whose deletion cascaded from its vault reads 409 IncorrectState, not
+		// 404, once the vault is revived.
+		_, state, exists, findErr := s.findSecret(name)
+		if findErr != nil {
+			return "", false, findErr
+		}
+		if !exists {
+			return "", false, nil
+		}
+		if secretPendingDeletion(state) {
+			return "", false, fmt.Errorf("vault secret %s is %w, cancel the deletion in the OCI console or recreate the secret",
+				name, errSecretPendingDeletion)
+		}
+		if time.Now().After(deadline) {
+			return "", false, fmt.Errorf("timed out after %s reading secret %s: %w", secretCancelTimeout, name, err)
+		}
+		if !logged {
+			log.Printf("Waiting for Vault secret %s to become readable (state %s)\n", name, state)
+			logged = true
+		}
+		if err = util.Sleep(s.ctx, s.secretPoll); err != nil {
+			return "", false, err
+		}
+	}
+}
+
+func (s *SSM) getSecretBundle(name string) (string, bool, error) {
 	response, err := s.secretsClient.GetSecretBundleByName(s.ctx, secrets.GetSecretBundleByNameRequest{
 		SecretName:      &name,
 		VaultId:         &s.vaultId,
@@ -417,17 +461,6 @@ func (s *SSM) readSecret(name string) (string, bool, error) {
 	if err != nil {
 		if isNotFound(err) {
 			return "", false, nil
-		}
-		// A secret whose deletion cascaded from its vault's reads 409 IncorrectState, not
-		// 404, once the vault is revived.
-		if isIncorrectState(err) {
-			_, state, found, findErr := s.findSecret(name)
-			if findErr != nil {
-				return "", false, findErr
-			}
-			if !found || secretPendingDeletion(state) {
-				return "", false, nil
-			}
 		}
 		return "", false, fmt.Errorf("failed to read secret %s: %w", name, err)
 	}

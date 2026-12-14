@@ -8,6 +8,9 @@ type ParameterNotFoundError struct {
 }
 
 func (e *ParameterNotFoundError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("parameter %s not found: %v", e.Name, e.Err)
+	}
 	return fmt.Sprintf("parameter %s not found", e.Name)
 }
 
