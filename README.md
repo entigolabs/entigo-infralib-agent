@@ -98,10 +98,10 @@ continues to work without it.
     * [Destroy](#destroy)
     * [Delete](#delete)
     * [Service Account](#service-account)
-      * [Oracle service account](#oracle-service-account)
-      * [Azure service account](#azure-service-account)
       * [AWS service account](#aws-service-account)
       * [Google Cloud service account](#google-cloud-service-account)
+      * [Azure service account](#azure-service-account)
+      * [Oracle service account](#oracle-service-account)
     * [Pull](#pull)
     * [State](#state)
     * [Custom Parameters](#custom-parameters)
@@ -461,44 +461,6 @@ Example
 bin/ei-agent service-account --prefix=infralib
 ```
 
-#### Oracle service account
-
-On Oracle Cloud the account is a user `<prefix>-sa` in the group `<prefix>-sa-group`, with the compartment policy `<prefix>-sa`. It can't manage policies, keys or buckets, so it can't bootstrap or widen its own access. The command needs a tenancy administrator, since OCI creates users and groups only in the tenancy root.
-
-| Permissions | Resources | Why |
-|-------------|-----------|-----|
-| `manage devops-family` | compartment | Build and deployment pipelines: create, update, push the build spec, run |
-| `manage secret-family` | compartment | Read the bootstrap credentials, store source, wrapper and custom secrets |
-| `read vaults`, `use keys` | compartment | Encrypt and decrypt with the agent key, without managing it |
-| `read buckets`, `manage objects` | agent bucket | OpenTofu outputs and custom parameters |
-| `read log-groups`, `read log-content` | compartment | Read the plan changes from the DevOps log |
-| `use ons-topics` | compartment | Manual approval notifications |
-
-The other policies are created by bootstrap:
-
-| Policy | Granted to | Permissions | Why |
-|--------|------------|-------------|-----|
-| `<prefix>-infralib` | build pipelines in the compartment | `manage all-resources` in the compartment | Runs OpenTofu |
-| `<prefix>-infralib-kms` | Object Storage service | `use keys` on the agent key | Bucket encryption |
-| `<prefix>-infralib-agent` | the user running the agent, or `ORACLE_AGENT_GROUP` | the agent's own calls | Bootstrap with only `manage policies`, see [Requirements](#requirements) |
-
-#### Azure service account
-
-On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`. It can't bootstrap, since that creates role assignments. The certificate is self-signed and valid for 100 years, or as long as an app management policy allows, which needs the Global Reader role to read. The command outputs the client, tenant and subscription IDs and a PEM file with the certificate and private key: save it and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH`. Registering the app needs the tenant default user rights, the Application Developer role, or `Application.ReadWrite.OwnedBy` when run as a service principal.
-
-| Role | Scope | Why |
-|------|-------|-----|
-| Contributor | agent resource group | Manage and start the Container Apps jobs |
-| Key Vault Administrator | agent resource group | Secrets and the key in the agent vault |
-| Storage Blob Data Contributor | agent resource group | Config, generated code, plans and state |
-
-The other identities are created by bootstrap:
-
-| Identity | Used by | Roles | Why |
-|----------|---------|-------|-----|
-| `<prefix>-agent`, or `azure-managed-identity-id` | Container Apps jobs | Owner on the subscription (Contributor if Owner can't be assigned), Key Vault Administrator, Storage Blob Data Contributor | Runs OpenTofu, which also creates role assignments |
-| `<prefix>-storage` | storage account | Key Vault Crypto Service Encryption User | Storage encryption with the agent key |
-
 #### AWS service account
 
 On AWS the account is an IAM user `<prefix>-service-account-<region>` with access keys, or with trust-role an IAM role of the same name. Both get the policy `<prefix>-service-account-<region>`. It can't create IAM roles, so it can't bootstrap. OpenTofu runs in CodeBuild as the build role, not as this account.
@@ -546,6 +508,44 @@ The other service account is created by bootstrap:
 | Service account | Used by | Roles | Why |
 |-----------------|---------|-------|-----|
 | `<prefix>-agent-<location>`, max 30 characters | Cloud Run, Cloud Deploy, Cloud Scheduler | Project: `editor`, `iam.securityAdmin`, `iam.serviceAccountAdmin`, `container.admin`, `secretmanager.secretAccessor`, `iam.roleAdmin`, `servicenetworking.networksAdmin`<br>Itself: `editor`, `iam.securityAdmin`, `iam.serviceAccountAdmin` | Runs OpenTofu: GKE, service accounts, roles, IAM bindings, service networking |
+
+#### Azure service account
+
+On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`. It can't bootstrap, since that creates role assignments. The certificate is self-signed and valid for 100 years, or as long as an app management policy allows, which needs the Global Reader role to read. The command outputs the client, tenant and subscription IDs and a PEM file with the certificate and private key: save it and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH`. Registering the app needs the tenant default user rights, the Application Developer role, or `Application.ReadWrite.OwnedBy` when run as a service principal.
+
+| Role | Scope | Why |
+|------|-------|-----|
+| Contributor | agent resource group | Manage and start the Container Apps jobs |
+| Key Vault Administrator | agent resource group | Secrets and the key in the agent vault |
+| Storage Blob Data Contributor | agent resource group | Config, generated code, plans and state |
+
+The other identities are created by bootstrap:
+
+| Identity | Used by | Roles | Why |
+|----------|---------|-------|-----|
+| `<prefix>-agent`, or `azure-managed-identity-id` | Container Apps jobs | Owner on the subscription (Contributor if Owner can't be assigned), Key Vault Administrator, Storage Blob Data Contributor | Runs OpenTofu, which also creates role assignments |
+| `<prefix>-storage` | storage account | Key Vault Crypto Service Encryption User | Storage encryption with the agent key |
+
+#### Oracle service account
+
+On Oracle Cloud the account is a user `<prefix>-sa` in the group `<prefix>-sa-group`, with the compartment policy `<prefix>-sa`. It can't manage policies, keys or buckets, so it can't bootstrap or widen its own access. The command needs a tenancy administrator, since OCI creates users and groups only in the tenancy root.
+
+| Permissions | Resources | Why |
+|-------------|-----------|-----|
+| `manage devops-family` | compartment | Build and deployment pipelines: create, update, push the build spec, run |
+| `manage secret-family` | compartment | Read the bootstrap credentials, store source, wrapper and custom secrets |
+| `read vaults`, `use keys` | compartment | Encrypt and decrypt with the agent key, without managing it |
+| `read buckets`, `manage objects` | agent bucket | OpenTofu outputs and custom parameters |
+| `read log-groups`, `read log-content` | compartment | Read the plan changes from the DevOps log |
+| `use ons-topics` | compartment | Manual approval notifications |
+
+The other policies are created by bootstrap:
+
+| Policy | Granted to | Permissions | Why |
+|--------|------------|-------------|-----|
+| `<prefix>-infralib` | build pipelines in the compartment | `manage all-resources` in the compartment | Runs OpenTofu |
+| `<prefix>-infralib-kms` | Object Storage service | `use keys` on the agent key | Bucket encryption |
+| `<prefix>-infralib-agent` | the user running the agent, or `ORACLE_AGENT_GROUP` | the agent's own calls | Bootstrap with only `manage policies`, see [Requirements](#requirements) |
 
 ### pull
 
