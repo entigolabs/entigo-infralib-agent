@@ -689,7 +689,7 @@ func cicdServiceAccountStatements(group, compartmentId, bucketName string) []str
 		fmt.Sprintf("Allow group %s to read vaults in compartment id %s", group, compartmentId),
 		fmt.Sprintf("Allow group %s to use keys in compartment id %s", group, compartmentId),
 		// Object Storage: find the state bucket and read/write its objects
-		// (terraform-output.json + custom params via this identity; state itself via CSK).
+		// (config, generated code and terraform-output.json via this identity; state itself via CSK).
 		fmt.Sprintf("Allow group %s to read buckets in compartment id %s", group, compartmentId),
 		fmt.Sprintf("Allow group %s to manage objects in compartment id %s where target.bucket.name='%s'", group, compartmentId, bucketName),
 		// Logging: find and search the DevOps service log to parse OpenTofu plan changes.

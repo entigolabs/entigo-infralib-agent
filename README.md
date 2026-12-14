@@ -434,8 +434,6 @@ bin/ei-agent delete --config=config.yaml --prefix=infralib
 Creates a service account and a key for the account. Key will be outputted to the stdout.
 This account can be used for running the agent in a CI/CD pipeline.
 
-Optionally, prefix will be used to pull the config and config is used to check for an encryption module. If present, the created key will be encrypted with customer encryption. More info in [Encryption](#encryption).
-
 OPTIONS:
 * config - config file path and name, only needed when overriding an existing config [$CONFIG]
 * prefix - prefix used when creating cloud resources [$PREFIX]
@@ -468,20 +466,22 @@ On AWS the account is an IAM user `<prefix>-service-account-<region>` with acces
 | Permissions | Resources | Why |
 |-------------|-----------|-----|
 | `s3:GetObject*`, `PutObject`, `DeleteObject*`, `ListBucket*` | agent bucket | Config, generated code, plans and state |
-| `s3:Get/PutBucketPolicy`, `Get/PutEncryptionConfiguration`, `PutBucketVersioning`, `Get/PutLifecycleConfiguration`, `PutBucketTagging` | agent bucket | Keep the bucket settings and [encryption](#encryption) current |
+| `s3:Get/PutBucketPolicy`, `Get/PutEncryptionConfiguration`, `Get/PutBucketVersioning`, `Get/PutLifecycleConfiguration`, `PutBucketTagging` | agent bucket | Keep the bucket settings and [encryption](#encryption) current |
 | `codebuild:CreateProject`, `UpdateProject`, `BatchGetProjects` | `<prefix>-*` | A plan and apply project per step |
 | `codepipeline:Create/Update/GetPipeline`, `GetPipelineState`, `Start/Stop/GetPipelineExecution`, `ListPipelineExecutions`, `ListActionExecutions`, `TagResource` | `<prefix>-*` | A pipeline per step: create, run, follow |
-| `codepipeline:PutApprovalResult`, `DisableStageTransition` | `<prefix>-*` | Auto-approve when the step allows it, hold a new pipeline until the agent starts it |
+| `codepipeline:PutApprovalResult`, `DisableStageTransition` | `<prefix>-*` | Auto-approve when the step allows it, block a new pipeline's plan stage and the destroy stages until the agent runs them |
 | `iam:GetRole`, `PassRole` | build, pipeline and schedule roles | Assign the roles to projects, pipelines and schedules |
 | `iam:CreateServiceLinkedRole` | `AWSServiceRoleForAutoScaling` | Needed by EKS node groups |
 | `dynamodb:DescribeTable` | lock table | Check the OpenTofu lock table |
 | `logs:DescribeLogGroups`, `DescribeLogStreams`, `GetLogEvents`, `AssociateKmsKey`, `PutRetentionPolicy` | `<prefix>-log` | Show build logs, set encryption and retention |
 | `ssm:GetParameter` | all parameters | `{{ .output-custom.key }}` can name any parameter |
-| `secretsmanager:*Secret*`, `PutSecretValue`, `TagResource` | `entigo-infralib-*` | Source credentials and notification config |
+| `secretsmanager:GetSecretValue`, `CreateSecret`, `PutSecretValue`, `DescribeSecret`, `DeleteSecret`, `RestoreSecret`, `TagResource` | `entigo-infralib-*` | Source credentials and notification config |
 | `kms:Decrypt`, `GenerateDataKey` | account keys | Customer-encrypted bucket, parameters and secrets |
 | `scheduler:Get/Create/Update/DeleteSchedule` | run and update schedules | Schedules from the config |
 | `ecr:GetAuthorizationToken` and pull actions | private ECR sources | Pull modules without a username |
 | `sts:GetCallerIdentity`, `organizations:DescribeOrganization` | `*` | `{{ .agent.accountId }}`, `{{ .agent.organizationId }}` |
+
+On AWS the config sources are used to grant pull access to private Amazon ECR sources without a username, scoped to the repositories under the source path. When only prefix is given and the bucket or its config doesn't exist, no ECR access is granted. Rerun the command after adding such a source.
 
 The other roles are created by bootstrap:
 
@@ -490,8 +490,6 @@ The other roles are created by bootstrap:
 | `<prefix>-build-<region>` | CodeBuild | `AdministratorAccess`, `<prefix>-build-<region>` | Runs OpenTofu, which also creates IAM roles |
 | `<prefix>-pipeline-<region>` | CodePipeline | `<prefix>-pipeline-<region>` | Read the bucket, start builds |
 | `<prefix>-agent-schedule-<region>` | EventBridge Scheduler | `codepipeline:StartPipelineExecution` | Scheduled run and update |
-
-On AWS the config sources are used to grant pull access to private Amazon ECR sources without a username, scoped to the repositories under the source path. When only prefix is given and the bucket or its config doesn't exist, no ECR access is granted. Rerun the command after adding such a source.
 
 #### Google Cloud service account
 
@@ -511,7 +509,7 @@ The other service account is created by bootstrap:
 
 #### Azure service account
 
-On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`. It can't bootstrap, since that creates role assignments. The certificate is self-signed and valid for 100 years, or as long as an app management policy allows, which needs the Global Reader role to read. The command outputs the client, tenant and subscription IDs and a PEM file with the certificate and private key: save it and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH`. Registering the app needs the tenant default user rights, the Application Developer role, or `Application.ReadWrite.OwnedBy` when run as a service principal.
+On Azure the account is an Entra ID app registration `<prefix>-sa` with a certificate, or with trust-role a managed identity `<prefix>-sa`. It can't bootstrap, since that creates role assignments. The certificate is self-signed and valid for 100 years, or as long as an app management policy allows, which needs the Global Reader role to read. Only its public part is uploaded. The command outputs the client, tenant and subscription IDs and a PEM file with the certificate and private key: save it and set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_CERTIFICATE_PATH`. Rerun with rotate-credentials to replace all previous certificates. Registering the app needs the tenant default user rights, the Application Developer role, or `Application.ReadWrite.OwnedBy` when run as a service principal.
 
 | Role | Scope | Why |
 |------|-------|-----|
@@ -523,7 +521,7 @@ The other identities are created by bootstrap:
 
 | Identity | Used by | Roles | Why |
 |----------|---------|-------|-----|
-| `<prefix>-agent`, or `azure-managed-identity-id` | Container Apps jobs | Owner on the subscription (Contributor if Owner can't be assigned), Key Vault Administrator, Storage Blob Data Contributor | Runs OpenTofu, which also creates role assignments |
+| `<prefix>-agent`, or `azure-managed-identity-id` | Container Apps jobs | Owner on the subscription (Contributor if Owner can't be assigned), Key Vault Administrator on the agent vault, Storage Blob Data Contributor on the storage account | Runs OpenTofu, which also creates role assignments |
 | `<prefix>-storage` | storage account | Key Vault Crypto Service Encryption User | Storage encryption with the agent key |
 
 #### Oracle service account
@@ -535,7 +533,7 @@ On Oracle Cloud the account is a user `<prefix>-sa` in the group `<prefix>-sa-gr
 | `manage devops-family` | compartment | Build and deployment pipelines: create, update, push the build spec, run |
 | `manage secret-family` | compartment | Read the bootstrap credentials, store source, wrapper and custom secrets |
 | `read vaults`, `use keys` | compartment | Encrypt and decrypt with the agent key, without managing it |
-| `read buckets`, `manage objects` | agent bucket | OpenTofu outputs and custom parameters |
+| `read buckets`, `manage objects` | agent bucket | Config, generated code and OpenTofu outputs |
 | `read log-groups`, `read log-content` | compartment | Read the plan changes from the DevOps log |
 | `use ons-topics` | compartment | Manual approval notifications |
 
