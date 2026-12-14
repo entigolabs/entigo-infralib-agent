@@ -834,9 +834,6 @@ func getModuleOutputs(step model.Step, prefix string, bucket model.Bucket) (map[
 }
 
 func replaceConfigValues(ssm model.SSM, prefix string, config model.Config) (model.Config, error) {
-	if ssm == nil {
-		return config, nil
-	}
 	steps := config.Steps
 	config.Steps = nil
 	var err error

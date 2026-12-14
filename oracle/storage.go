@@ -15,11 +15,13 @@ import (
 	"github.com/entigolabs/entigo-infralib-agent/util"
 	ocicommon "github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/objectstorage"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
 	bucketKmsPropagationTimeout = time.Minute
 	bucketKmsPropagationPoll    = 5 * time.Second
+	bucketDeleteConcurrency     = 20
 )
 
 type Storage struct {
@@ -171,22 +173,28 @@ func (s *Storage) GetFile(file string) ([]byte, error) {
 }
 
 func (s *Storage) DeleteFile(file string) error {
-	_, err := s.client.DeleteObject(s.ctx, objectstorage.DeleteObjectRequest{
+	return s.deleteFile(s.ctx, file)
+}
+
+func (s *Storage) DeleteFiles(files []string) error {
+	group, ctx := errgroup.WithContext(s.ctx)
+	group.SetLimit(bucketDeleteConcurrency)
+	for _, file := range files {
+		group.Go(func() error {
+			return s.deleteFile(ctx, file)
+		})
+	}
+	return group.Wait()
+}
+
+func (s *Storage) deleteFile(ctx context.Context, file string) error {
+	_, err := s.client.DeleteObject(ctx, objectstorage.DeleteObjectRequest{
 		NamespaceName: &s.namespace,
 		BucketName:    &s.bucket,
 		ObjectName:    &file,
 	})
 	if err != nil && !isNotFound(err) {
 		return err
-	}
-	return nil
-}
-
-func (s *Storage) DeleteFiles(files []string) error {
-	for _, file := range files {
-		if err := s.DeleteFile(file); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -314,33 +322,39 @@ func (s *Storage) Delete() error {
 }
 
 func (s *Storage) deleteAllVersions() error {
+	group, ctx := errgroup.WithContext(s.ctx)
+	group.SetLimit(bucketDeleteConcurrency)
 	var page *string
 	for {
-		response, err := s.client.ListObjectVersions(s.ctx, objectstorage.ListObjectVersionsRequest{
+		response, err := s.client.ListObjectVersions(ctx, objectstorage.ListObjectVersionsRequest{
 			NamespaceName: &s.namespace,
 			BucketName:    &s.bucket,
 			Page:          page,
 		})
 		if err != nil {
+			_ = group.Wait()
 			return err
 		}
 		for _, version := range response.Items {
-			_, err = s.client.DeleteObject(s.ctx, objectstorage.DeleteObjectRequest{
-				NamespaceName: &s.namespace,
-				BucketName:    &s.bucket,
-				ObjectName:    version.Name,
-				VersionId:     version.VersionId,
+			group.Go(func() error {
+				_, err := s.client.DeleteObject(ctx, objectstorage.DeleteObjectRequest{
+					NamespaceName: &s.namespace,
+					BucketName:    &s.bucket,
+					ObjectName:    version.Name,
+					VersionId:     version.VersionId,
+				})
+				if err != nil && !isNotFound(err) {
+					return err
+				}
+				return nil
 			})
-			if err != nil && !isNotFound(err) {
-				return err
-			}
 		}
 		if response.OpcNextPage == nil {
 			break
 		}
 		page = response.OpcNextPage
 	}
-	return nil
+	return group.Wait()
 }
 
 func (s *Storage) abortMultipartUploads() error {

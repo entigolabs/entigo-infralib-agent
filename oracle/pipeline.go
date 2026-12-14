@@ -183,10 +183,12 @@ func (p *Pipeline) triggerToCompletion(projectName string, command model.ActionC
 }
 
 func (p *Pipeline) DeletePipeline(projectName string) error {
-	p.builder.devopsBuild.deleteStepPipelines(projectName)
-	if p.builder.devopsBuild.projectId != "" {
-		p.builder.devopsBuild.deleteDeployPipelines(p.builder.devopsBuild.projectId, &projectName)
+	build := p.builder.devopsBuild
+	if build.projectId == "" {
+		return nil
 	}
+	build.deleteStepPipelines(projectName)
+	build.deleteDeployPipelines(build.projectId, &projectName)
 	return nil
 }
 

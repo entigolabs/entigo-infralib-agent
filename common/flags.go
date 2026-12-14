@@ -98,6 +98,7 @@ type State struct {
 type DeleteFlags struct {
 	DeleteBucket         bool
 	DeleteServiceAccount bool
+	DeletePipelines      bool
 	SkipConfirmation     bool
 }
 

@@ -28,6 +28,8 @@ type deleter struct {
 	resources            model.Resources
 	deleteBucket         bool
 	deleteServiceAccount bool
+	deletePipelines      bool
+	replaceErr           error
 }
 
 func NewDeleter(ctx context.Context, flags *common.Flags) (Deleter, error) {
@@ -52,9 +54,16 @@ func NewDeleter(ctx context.Context, flags *common.Flags) (Deleter, error) {
 			resources: resources,
 		}, nil
 	}
-	config, err := getBaseConfig(resources.GetCloudPrefix(), flags.Config, resources.GetBucket())
+	config, err := getBaseConfig(flags.Config, resources.GetBucket())
 	if err != nil {
 		return nil, err
+	}
+	// Destroy can remove the custom parameters, delete only needs the source URLs
+	replaced, replaceErr := replaceConfigValues(resources.GetSSM(), resources.GetCloudPrefix(), config)
+	if replaceErr != nil {
+		replaceErr = fmt.Errorf("failed to replace config values: %w", replaceErr)
+	} else {
+		config = replaced
 	}
 	if err = ValidateConfig(config, nil); err != nil {
 		return nil, fmt.Errorf("failed to validate config: %v", err)
@@ -73,6 +82,8 @@ func NewDeleter(ctx context.Context, flags *common.Flags) (Deleter, error) {
 		resources:            resources,
 		deleteBucket:         flags.Delete.DeleteBucket,
 		deleteServiceAccount: flags.Delete.DeleteServiceAccount,
+		deletePipelines:      flags.Delete.DeletePipelines,
+		replaceErr:           replaceErr,
 	}, nil
 }
 
@@ -84,35 +95,35 @@ func resolveSourcesAuth(sources []model.ConfigSource, resources model.Resources)
 	}
 }
 
-func getBaseConfig(prefix, configFile string, bucket model.Bucket) (model.Config, error) {
-	var config model.Config
-	var err error
+func getBaseConfig(configFile string, bucket model.Bucket) (model.Config, error) {
 	if configFile != "" {
-		config, err = getLocalConfigFile(configFile)
-	} else {
-		config, err = getRemoteConfigFile(bucket)
+		return getLocalConfigFile(configFile)
 	}
-	if err != nil {
-		return config, err
-	}
-	return replaceConfigValues(nil, prefix, config)
+	return getRemoteConfigFile(bucket)
 }
 
 func (d *deleter) Delete() error {
+	if d.replaceErr != nil {
+		slog.Warn(common.PrefixWarning(d.replaceErr.Error()))
+	}
 	for _, step := range slices.Backward(d.config.Steps) {
-		projectName := fmt.Sprintf("%s-%s", d.resources.GetCloudPrefix(), step.Name)
-		err := d.resources.GetPipeline().DeletePipeline(projectName)
-		if err != nil {
-			slog.Warn(common.PrefixWarning(fmt.Sprintf("Failed to delete pipeline %s: %s", projectName, err)))
-		}
-		err = d.resources.GetBuilder().DeleteProject(projectName, step)
-		if err != nil {
-			slog.Warn(common.PrefixWarning(fmt.Sprintf("Failed to delete project %s: %s", projectName, err)))
-		}
+		d.deleteStepPipeline(step)
 	}
 	d.deleteSourceSecrets()
 	d.deleteSecret(model.WrapperConfigSecretName(d.resources.GetCloudPrefix()))
 	return d.provider.DeleteResources(d.deleteBucket, d.deleteServiceAccount)
+}
+
+func (d *deleter) deleteStepPipeline(step model.Step) {
+	projectName := fmt.Sprintf("%s-%s", d.resources.GetCloudPrefix(), step.Name)
+	err := d.resources.GetPipeline().DeletePipeline(projectName)
+	if err != nil {
+		slog.Warn(common.PrefixWarning(fmt.Sprintf("Failed to delete pipeline %s: %s", projectName, err)))
+	}
+	err = d.resources.GetBuilder().DeleteProject(projectName, step)
+	if err != nil {
+		slog.Warn(common.PrefixWarning(fmt.Sprintf("Failed to delete project %s: %s", projectName, err)))
+	}
 }
 
 func (d *deleter) deleteSourceSecrets() {
@@ -135,6 +146,9 @@ func (d *deleter) deleteSecret(secret string) {
 }
 
 func (d *deleter) Destroy() error {
+	if d.replaceErr != nil {
+		return d.replaceErr
+	}
 	// Resolve the state-backend credentials before building the local pipeline:
 	// GetResources skips them, so without this the local terraform destroy has no
 	// AWS_ACCESS_KEY_ID for the Oracle s3-compatible backend (no-op for AWS/GCloud).
@@ -171,6 +185,10 @@ func (d *deleter) Destroy() error {
 		log.Printf("Successfully executed destroy pipeline for step %s\n", step.Name)
 		if err = d.removeStepFromState(state, step); err != nil {
 			slog.Warn(common.PrefixWarning(fmt.Sprintf("Failed to remove step %s from state: %v", step.Name, err)))
+		}
+		if d.deletePipelines {
+			log.Printf("Deleting pipelines for step %s\n", step.Name)
+			d.deleteStepPipeline(step)
 		}
 	}
 	return nil

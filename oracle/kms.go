@@ -21,6 +21,9 @@ const (
 	// scheduleDeletionDelay is the earliest OCI allows a vault/key deletion to be
 	// scheduled (the minimum of the 7–30 day window).
 	scheduleDeletionDelay = 7.5 * 24 * time.Hour
+	// maxScheduleDeletionDelay is the end of the window, needed when the shared vault
+	// holds keys a module scheduled for deletion later than scheduleDeletionDelay.
+	maxScheduleDeletionDelay = 30 * 24 * time.Hour
 )
 
 // kmsState holds the agent-owned vault + master key, resolved once per process
@@ -93,17 +96,25 @@ func (k *KMS) ScheduleDeletion() error {
 		log.Printf("No active KMS vault %s found; skipping (already scheduled for deletion or never created)\n", name)
 		return nil
 	}
-	when := ocicommon.SDKTime{Time: time.Now().Add(scheduleDeletionDelay)}
-	_, err = k.vaultClient.ScheduleVaultDeletion(k.ctx, keymanagement.ScheduleVaultDeletionRequest{
-		VaultId:        existing.Id,
-		TimeOfDeletion: &when,
-	})
+	when, err := k.scheduleVaultDeletion(*existing.Id, scheduleDeletionDelay)
+	if isConflictStatus(err) {
+		when, err = k.scheduleVaultDeletion(*existing.Id, maxScheduleDeletionDelay)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to schedule deletion of kms vault %s: %w", name, err)
 	}
 	log.Printf("Scheduled Oracle KMS vault %s (and its key + secrets) for deletion on %s\n",
 		name, when.Format("2006-01-02"))
 	return nil
+}
+
+func (k *KMS) scheduleVaultDeletion(vaultId string, delay time.Duration) (time.Time, error) {
+	when := ocicommon.SDKTime{Time: time.Now().Add(delay)}
+	_, err := k.vaultClient.ScheduleVaultDeletion(k.ctx, keymanagement.ScheduleVaultDeletionRequest{
+		VaultId:        &vaultId,
+		TimeOfDeletion: &when,
+	})
+	return when.Time, err
 }
 
 // Ensure resolves the vault + master key once per process (found-or-created by name).
