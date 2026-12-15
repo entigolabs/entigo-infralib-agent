@@ -38,6 +38,10 @@ func (s *sm) AddEncryptionKeyId(_ string) {
 	slog.Warn("AddEncryptionKeyId is not supported for GCP")
 }
 
+func (s *sm) GetCustomParameter(name string) (*model.Parameter, error) {
+	return s.GetParameter(name)
+}
+
 func (s *sm) GetParameter(name string) (*model.Parameter, error) {
 	name = strings.ReplaceAll(strings.TrimLeft(name, "/"), "/", "-")
 	result, err := s.client.AccessSecretVersion(s.ctx, &secretmanagerpb.AccessSecretVersionRequest{

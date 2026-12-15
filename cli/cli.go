@@ -12,9 +12,7 @@ import (
 var flags = new(common.Flags)
 
 func Run(ctx context.Context) {
-	app := &cli.Command{Commands: cliCommands()}
-	addAppInfo(app)
-	err := app.Run(ctx, os.Args)
+	err := NewApp().Run(ctx, os.Args)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			os.Exit(1)
@@ -23,8 +21,10 @@ func Run(ctx context.Context) {
 	}
 }
 
-func addAppInfo(app *cli.Command) {
-	const agent = "ei-agent"
-	app.Name = agent
-	app.Usage = "entigo infralib agent"
+func NewApp() *cli.Command {
+	return &cli.Command{
+		Name:     "ei-agent",
+		Usage:    "entigo infralib agent",
+		Commands: cliCommands(),
+	}
 }

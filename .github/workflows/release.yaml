@@ -165,6 +165,16 @@ jobs:
           } >> image-notes.md
           cat image-notes.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        if: ${{ steps.get_latest_release.outputs.new_release_needed == 'true' }}
+        with:
+          go-version-file: go.mod
+
+      - name: Generate config schema and CLI docs
+        run: go run ./docs/docgen -out dist
+        if: ${{ steps.get_latest_release.outputs.new_release_needed == 'true' }}
+
       - name: Authenticate with GitHub CLI
         run: gh auth login --with-token <<< ${{ secrets.GITHUB_TOKEN }}
         if: ${{ steps.get_latest_release.outputs.new_release_needed == 'true' }}
@@ -177,6 +187,7 @@ jobs:
           git tag -a ${{ steps.get_latest_release.outputs.new_version }} -m "Release ${{ steps.get_latest_release.outputs.new_version }}"
           git push origin ${{ steps.get_latest_release.outputs.new_version }}
           RELEASE_URL=$(gh release create ${{ steps.get_latest_release.outputs.new_version }} \
+          dist/config.schema.json dist/config.md dist/cli.json dist/cli.md \
           --title "Release ${{ steps.get_latest_release.outputs.new_version }}" \
           --generate-notes \
           --notes-file image-notes.md \

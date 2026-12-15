@@ -35,6 +35,10 @@ func NewSSM(ctx context.Context, awsConfig aws.Config) model.SSM {
 	}
 }
 
+func (s *ssm) GetCustomParameter(name string) (*model.Parameter, error) {
+	return s.GetParameter(name)
+}
+
 func (s *ssm) GetParameter(name string) (*model.Parameter, error) {
 	result, err := s.ssmClient.GetParameter(s.ctx, &awsSSM.GetParameterInput{
 		Name:           aws.String(name),

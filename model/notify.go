@@ -49,6 +49,13 @@ const (
 	MessageTypeUnknown   MessageType = "unknown" // Meta invalid type for handling message structs with multiple types
 )
 
+var ConfigMessageTypes = []MessageType{MessageTypeStarted, MessageTypeApprovals, MessageTypeModules, MessageTypeSources,
+	MessageTypeProgress, MessageTypeSchedule, MessageTypeSuccess, MessageTypeFailure}
+
+func (MessageType) AllowedValues() []string {
+	return enumValues(ConfigMessageTypes)
+}
+
 type BaseNotifier struct {
 	Name         string
 	Context      string

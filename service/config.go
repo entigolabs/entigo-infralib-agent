@@ -725,6 +725,12 @@ func validateNotifier(index int, notifier model.ConfigNotification) error {
 		util.BoolToInt(notifier.Teams != nil)) != 1 {
 		return fmt.Errorf("configNotifier %s must have exactly 1 subtype specified", notifier.Name)
 	}
+	for _, messageType := range notifier.MessageTypes {
+		if !slices.Contains(model.ConfigMessageTypes, messageType) {
+			return fmt.Errorf("configNotifier %s has unsupported message type %s, allowed types are %v", notifier.Name,
+				messageType, model.ConfigMessageTypes)
+		}
+	}
 	if notifier.Slack != nil {
 		return validateSlackNotifier(notifier.Name, notifier.Slack)
 	}
@@ -804,6 +810,20 @@ func validateStep(step model.Step) error {
 	}
 	if step.Type == "" {
 		return fmt.Errorf("step type is not set for step %s", step.Name)
+	}
+	if !slices.Contains(model.StepTypes, step.Type) {
+		return fmt.Errorf("step %s has unsupported type %s, allowed types are %v", step.Name, step.Type, model.StepTypes)
+	}
+	if step.Approve != "" && !slices.Contains(model.Approves, step.Approve) {
+		return fmt.Errorf("step %s has unsupported approve %s, allowed values are %v", step.Name, step.Approve, model.Approves)
+	}
+	if step.RunApprove != "" && !slices.Contains(model.ManualApproves, step.RunApprove) {
+		return fmt.Errorf("step %s has unsupported manual_approve_run %s, allowed values are %v", step.Name,
+			step.RunApprove, model.ManualApproves)
+	}
+	if step.UpdateApprove != "" && !slices.Contains(model.ManualApproves, step.UpdateApprove) {
+		return fmt.Errorf("step %s has unsupported manual_approve_update %s, allowed values are %v", step.Name,
+			step.UpdateApprove, model.ManualApproves)
 	}
 	if step.Approve != "" {
 		slog.Warn(common.PrefixWarning(fmt.Sprintf("Step %s uses deprecated 'approve' property, use 'manual_approve_run' and 'manual_approve_update'", step.Name)))

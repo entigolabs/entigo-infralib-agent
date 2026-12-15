@@ -429,7 +429,11 @@ func getSSMCustomParameter(ssm model.SSM, replaceKey string) (string, error) {
 		return "", fmt.Errorf("failed to parse ssm custom parameter key %s, got %d split parts instead of 2", replaceKey, len(parts))
 	}
 	match := parameterIndexRegex.FindStringSubmatch(parts[1])
-	return getSSMParameterValue(ssm, match, replaceKey, match[1])
+	parameter, err := ssm.GetCustomParameter(match[1])
+	if err != nil {
+		return "", err
+	}
+	return getSSMParameterValue(parameter, match, replaceKey)
 }
 
 func (u *updater) getTypedModuleParameter(step model.Step, replaceKey string, cache paramCache, optional bool) (string, error) {
@@ -473,7 +477,7 @@ func (u *updater) getParameter(match []string, replaceKey string, step, foundSte
 	if found {
 		parameterName = fmt.Sprintf("%s/%s/%s", ssmPrefix, prefix, match[1])
 	}
-	value, err := getSSMParameterValue(u.resources.GetSSM(), match, replaceKey, parameterName)
+	parameter, err := u.resources.GetSSM().GetParameter(parameterName)
 	if err != nil {
 		var parameterError *model.ParameterNotFoundError
 		if optional && errors.As(err, &parameterError) {
@@ -481,7 +485,7 @@ func (u *updater) getParameter(match []string, replaceKey string, step, foundSte
 		}
 		return "", err
 	}
-	return value, nil
+	return getSSMParameterValue(parameter, match, replaceKey)
 }
 
 func getOutputValue(output model.TFOutput, replaceKey string, match []string) (string, error) {
@@ -551,11 +555,7 @@ func (u *updater) getModuleOutputs(step model.Step, cache paramCache) (map[strin
 	return outputs, nil
 }
 
-func getSSMParameterValue(ssm model.SSM, match []string, replaceKey string, parameterName string) (string, error) {
-	parameter, err := ssm.GetParameter(parameterName)
-	if err != nil {
-		return "", err
-	}
+func getSSMParameterValue(parameter *model.Parameter, match []string, replaceKey string) (string, error) {
 	if match[2] == "" {
 		return *parameter.Value, nil
 	}

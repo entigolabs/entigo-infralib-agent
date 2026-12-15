@@ -187,6 +187,8 @@ type Builder interface {
 type SSM interface {
 	AddEncryptionKeyId(keyId string)
 	GetParameter(name string) (*Parameter, error)
+	// GetCustomParameter reads a user-managed parameter referenced by the config.
+	GetCustomParameter(name string) (*Parameter, error)
 	ParameterExists(name string) (bool, error)
 	PutParameter(name string, value string) error
 	ListParameters() ([]string, error)

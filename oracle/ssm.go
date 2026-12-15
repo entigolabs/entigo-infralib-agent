@@ -140,6 +140,28 @@ func (s *SSM) GetParameter(name string) (*model.Parameter, error) {
 	return &model.Parameter{Value: &value}, nil
 }
 
+// GetCustomParameter revives a secret pending deletion: reviving a deleted vault leaves
+// its secrets pending, and a secret the config still references is wanted back.
+func (s *SSM) GetCustomParameter(name string) (*model.Parameter, error) {
+	parameter, err := s.GetParameter(name)
+	if _, ok := errors.AsType[*model.ParameterNotFoundError](err); !ok {
+		return parameter, err
+	}
+	key := sanitizeKey(name)
+	id, state, found, findErr := s.findSecret(key)
+	if findErr != nil {
+		return nil, findErr
+	}
+	if !found || !secretPendingDeletion(state) {
+		return nil, err
+	}
+	if err = s.cancelDeletion(key, id); err != nil {
+		return nil, err
+	}
+	log.Printf("Revived Vault secret %s from pending deletion\n", key)
+	return s.GetParameter(name)
+}
+
 func (s *SSM) ParameterExists(name string) (bool, error) {
 	id, err := s.secretOCID(sanitizeKey(name))
 	if err != nil {

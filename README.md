@@ -153,6 +153,16 @@ If a stored credential ever stops working it is not replaced automatically: dele
 
 ```go build -o bin/ei-agent main.go```
 
+### Generated documentation
+
+The command descriptions and options in [Commands](#commands) and the config reference in [Config](#config) are generated from code, between `<!-- BEGIN GENERATED: ... -->` and `<!-- END GENERATED: ... -->` markers. Don't edit those blocks by hand, change the source instead:
+* command descriptions and flag usages in `cli/commands.go` and `cli/flags.go`
+* config field descriptions in the doc comments of the config structs in `model/config.go`, defaults, type hints and required fields in their `default`, `hint` and `required` struct tags and possible values in the `AllowedValues` method of the field type. A field of a struct that is used in several places, like `VPC`, describes only what is common, the parent field describes what differs
+
+Then update README.md with `go generate ./docs`. `go test ./docs` fails when README.md is out of date or a config field has no doc comment. Text outside the markers, such as examples and links, is edited by hand.
+
+Each release also includes `config.schema.json`, `config.md`, `cli.json` and `cli.md`, generated with `go run ./docs/docgen -out dist`.
+
 ## Installation
 
 ```go install github.com/entigolabs/entigo-infralib-agent@latest```
@@ -269,26 +279,29 @@ The cloud provider is selected by the credentials/flags supplied: AWS by default
 
 ### bootstrap
 
-Creates the required cloud resources and pipelines for executing the agent run and update commands. If the pipeline already exists, the agent image version will be updated if needed and a new execution of the run command will be started. For AWS, CodePipeline is used; for GCloud, Cloud Run Jobs; for Oracle, DevOps build pipelines (one plan/apply pipeline per step) with a DevOps deployment pipeline for manual approval.
+<!-- BEGIN GENERATED: cli bootstrap -->
+Creates the required cloud resources and pipelines for executing the agent run and update commands. If the pipeline already exists, the agent image version will be updated if needed and a new execution of the run command will be started. For AWS, CodePipeline is used; for GCloud, Cloud Run Jobs; for Oracle, DevOps build pipelines (one plan/apply pipeline per step) with a DevOps deployment pipeline for manual approval; for Azure, Container Apps Jobs.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, only needed for first run or when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources (default: **config prefix**) [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* terraform-cache - use OpenTofu caching, pipeline-type local overrides the default to false (default: **true**) [$TERRAFORM_CACHE]
 * start - start pipeline execution after creating (default: **true**) [$START]
+<!-- END GENERATED: cli bootstrap -->
 
 Example
 ```bash
@@ -297,33 +310,36 @@ bin/ei-agent bootstrap --config=config.yaml --prefix=infralib
 
 ### run
 
-Processes config steps, creates and executes CodePipelines which apply Entigo Infralib OpenTofu modules.
+<!-- BEGIN GENERATED: cli run -->
+Processes config steps, creates and executes the step pipelines which apply Entigo Infralib OpenTofu modules.
 Run command only executes a single cycle of the pipeline. Can be used to apply config changes.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
-* skip-bucket-creation-delay - skip bucket creation delay (default: **false**) [$SKIP_BUCKET_CREATION_DELAY]
 * config - config file path and name, only needed for first run or when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources (default: **config prefix**) [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - **optional** role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
-* steps - **optional** comma separated list of steps to run [$STEPS]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
 * allow-parallel - allow running steps in parallel on first execution cycle (default: **true**) [$ALLOW_PARALLEL]
+* steps - comma separated list of steps to run [$STEPS]
 * pipeline-type - pipeline execution type (local | cloud), local is meant to be run inside the infralib image (default: **cloud**) [$PIPELINE_TYPE]
+* logs-path - path for storing OpenTofu/helm logs when running local pipelines [$LOGS_PATH]
 * print-logs - print OpenTofu/helm logs to stdout when using local execution (default: **true**) [$PRINT_LOGS]
-* logs-path - **optional** path for storing OpenTofu/helm logs when running local pipelines [$LOGS_PATH]
-* terraform-cache - use OpenTofu caching (default: **true**, when using pipeline-type local, default is **false**) [$TERRAFORM_CACHE]
+* terraform-cache - use OpenTofu caching, pipeline-type local overrides the default to false (default: **true**) [$TERRAFORM_CACHE]
+* skip-bucket-creation-delay - skip bucket creation delay (default: **false**) [$SKIP_BUCKET_CREATION_DELAY]
+* offline-trust-bundle - path to a sigstore trusted root JSON for offline OCI signature verification; empty fetches it via TUF [$OFFLINE_TRUST_BUNDLE]
+<!-- END GENERATED: cli run -->
 
 Example
 ```bash
@@ -332,32 +348,35 @@ bin/ei-agent run --config=config.yaml --prefix=infralib
 
 ### update
 
-Processes config steps, creates and executes CodePipelines which apply Entigo Infralib OpenTofu modules.
+<!-- BEGIN GENERATED: cli update -->
+Processes config steps, creates and executes the step pipelines which apply Entigo Infralib OpenTofu modules.
 Update command updates all modules to the latest or specified versions. Returns if there are no updates available.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
-* skip-bucket-creation-delay - skip bucket creation delay (default: **false**) [$SKIP_BUCKET_CREATION_DELAY]
 * config - config file path and name, only needed for first run or when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources (default: **config prefix**) [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - **optional** role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
-* steps - **optional** comma separated list of steps to run [$STEPS]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* steps - comma separated list of steps to run [$STEPS]
 * pipeline-type - pipeline execution type (local | cloud), local is meant to be run inside the infralib image (default: **cloud**) [$PIPELINE_TYPE]
+* logs-path - path for storing OpenTofu/helm logs when running local pipelines [$LOGS_PATH]
 * print-logs - print OpenTofu/helm logs to stdout when using local execution (default: **true**) [$PRINT_LOGS]
-* logs-path - **optional** path for storing OpenTofu/helm logs when running local pipelines [$LOGS_PATH]
-* terraform-cache - use OpenTofu caching (default: **true**, when using pipeline-type local, default is **false**) [$TERRAFORM_CACHE]
+* terraform-cache - use OpenTofu caching, pipeline-type local overrides the default to false (default: **true**) [$TERRAFORM_CACHE]
+* skip-bucket-creation-delay - skip bucket creation delay (default: **false**) [$SKIP_BUCKET_CREATION_DELAY]
+* offline-trust-bundle - path to a sigstore trusted root JSON for offline OCI signature verification; empty fetches it via TUF [$OFFLINE_TRUST_BUNDLE]
+<!-- END GENERATED: cli update -->
 
 Example
 ```bash
@@ -366,6 +385,7 @@ bin/ei-agent update --config=config.yaml --prefix=infralib
 
 ### destroy
 
+<!-- BEGIN GENERATED: cli destroy -->
 Executes the destroy pipelines in reverse config order.
 **Warning!** This will remove the resources provisioned by the step pipelines.
 Agent automatically approves the changes.
@@ -373,26 +393,27 @@ Agent automatically approves the changes.
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, only needed when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources (default: **config prefix**) [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
 * yes - skip confirmation prompt (default: **false**) [$YES]
-* steps - **optional** comma separated list of steps to destroy [$STEPS]
-* delete-pipelines - delete the step pipelines after the step is destroyed successfully (default: **false**) [$DELETE_PIPELINES]. Needed when a later destroyed step removes resources used by the pipelines of earlier destroyed steps, e.g. the Azure container apps environment for the VPN.
+* steps - comma separated list of steps to destroy [$STEPS]
 * pipeline-type - pipeline execution type (local | cloud), local is meant to be run inside the infralib image (default: **cloud**) [$PIPELINE_TYPE]
+* logs-path - path for storing OpenTofu/helm logs when running local pipelines [$LOGS_PATH]
 * print-logs - print OpenTofu/helm logs to stdout when using local execution (default: **true**) [$PRINT_LOGS]
-* logs-path - **optional** path for storing OpenTofu/helm  logs when running local pipelines [$LOGS_PATH]
+* delete-pipelines - delete the step pipelines after the step is destroyed successfully. Needed when a later destroyed step removes resources used by the pipelines of earlier destroyed steps, e.g. the Azure container apps environment for the VPN (default: **false**) [$DELETE_PIPELINES]
+<!-- END GENERATED: cli destroy -->
 
 Example
 ```bash
@@ -401,29 +422,31 @@ bin/ei-agent destroy --config=config.yaml --prefix=infralib
 
 ### delete
 
+<!-- BEGIN GENERATED: cli delete -->
 Processes config steps, removes resources used by the agent, including buckets, pipelines, and roles/service accounts.
 **Warning!** Execute destroy pipelines in reverse config order before running this command. This command will remove all pipelines and resources created by OpenTofu will otherwise remain.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, only needed when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources (default: **config prefix**) [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
 * yes - skip confirmation prompt (default: **false**) [$YES]
-* delete-bucket - delete the bucket used by OpenTofu state (default: **false**) [$DELETE_BUCKET]. For Oracle, the agent-owned KMS vault and key that encrypt the bucket are scheduled for deletion (revertible in the console for ~7 days) only when the bucket is deleted.
-* delete-service-account - delete the service account created by service-account command (default: **false**). On Azure the app registration is also purged from deleted items, which needs the Application Administrator or Cloud Application Administrator role, otherwise it stays restorable for 30 days. [$DELETE_SERVICE_ACCOUNT]
+* delete-bucket - delete the bucket used by OpenTofu state. For Oracle, the agent-owned KMS vault and key that encrypt the bucket are scheduled for deletion (revertible in the console for ~7 days) only when the bucket is deleted (default: **false**) [$DELETE_BUCKET]
+* delete-service-account - delete the service account created by service-account command. On Azure the app registration is also purged from deleted items, which needs the Application Administrator or Cloud Application Administrator role, otherwise it stays restorable for 30 days (default: **false**) [$DELETE_SERVICE_ACCOUNT]
+<!-- END GENERATED: cli delete -->
 
 Example
 ```bash
@@ -432,28 +455,31 @@ bin/ei-agent delete --config=config.yaml --prefix=infralib
 
 ### service-account
 
+<!-- BEGIN GENERATED: cli service-account -->
 Creates a service account and a key for the account. Key will be outputted to the stdout.
 This account can be used for running the agent in a CI/CD pipeline.
 
 OPTIONS:
+* logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, only needed when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
-* rotate-credentials - optional, generate new credentials for an existing service account, default **false**. **Warning!** This will delete any previous keys. [$ROTATE_CREDENTIALS]
-* trust-role - optional, instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. `serviceAccount:email` or `user:email`. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste `~/.oci/config` profile. On Azure creates a managed identity instead, which has no secrets, so the CI/CD system signs in with its own OIDC token: the value is `<oidc issuer url>|<subject>`, e.g. `https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main`, and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login. [$TRUST_ROLE]
-* remove-user - optional, used with trust-role, removes an existing service account user in AWS, credentials in GCloud or the app registration in Azure, default **false**. [$REMOVE_USER]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* rotate-credentials - generate new credentials for an existing service account. **Warning!** This will delete any previous keys (default: **false**) [$ROTATE_CREDENTIALS]
+* remove-user - used with trust-role, removes an existing service account user in AWS, credentials in GCloud or the app registration in Azure (default: **false**) [$REMOVE_USER]
+* trust-role - instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. serviceAccount:email or user:email. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste ~/.oci/config profile. On Azure creates a managed identity instead, which has no secrets, so the CI/CD system signs in with its own OIDC token: the value is "<oidc issuer url>|<subject>", e.g. "https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main", and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login [$TRUST_ROLE]
+<!-- END GENERATED: cli service-account -->
 
 Example
 ```bash
@@ -548,25 +574,28 @@ The other policies are created by bootstrap:
 
 ### pull
 
-Pulls agent config yaml and the config folders from the S3, Cloud Storage, or Oracle Object Storage bucket. Use the `force` flag to overwrite existing local files.
+<!-- BEGIN GENERATED: cli pull -->
+Pulls agent config yaml and the config folders from the S3, Cloud Storage, Oracle Object Storage or Azure Blob Storage bucket. Use the `force` flag to overwrite existing local files.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, only needed when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* force - overwrite existing local files, default **false**. **Warning!** Force deletes the `/config` subfolder before writing. [$FORCE]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* force - overwrite existing local files. **Warning!** Force deletes the /config subfolder before writing (default: **false**) [$FORCE]
+<!-- END GENERATED: cli pull -->
 
 Example
 ```bash
@@ -575,7 +604,8 @@ bin/ei-agent pull --prefix=infralib
 
 ### state
 
-Without `pull` or `push`, reads `state.yaml` from the agent bucket and prints the applied module versions as YAML grouped by source, version and step. Modules whose last attempted version differs from the applied version are listed under `planned`. Custom modules and modules that have never been applied are listed under `custom` and `not_applied`. More info in [State](#state-1).
+<!-- BEGIN GENERATED: cli state -->
+Without `pull` or `push`, reads `state.yaml` from the agent bucket and prints the applied module versions as YAML grouped by source, version and step. Modules whose last attempted version differs from the applied version are listed under `planned`. Custom modules and modules that have never been applied are listed under `custom` and `not_applied`.
 
 With `pull`, downloads the state file from the bucket into the local `file`. Use the `force` flag to overwrite an existing local file.
 
@@ -584,24 +614,28 @@ With `push`, validates the local `file`, prints its applied versions and asks fo
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, used to read the prefix [$CONFIG]
-* prefix - prefix used when creating cloud resources [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* pull - download the state file, default **false**
-* push - upload the state file, default **false**
-* file - local state file path for `pull` and `push`, default **state.yaml** [$AGENT_STATE_FILE]
-* force - overwrite an existing local file on `pull`, default **false** [$FORCE]
-* yes - skip the `push` confirmation prompt, default **false** [$YES]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* pull - download the agent state file (default: **false**)
+* push - upload the agent state file (default: **false**)
+* file - local agent state file path for pull and push (default: **state.yaml**) [$AGENT_STATE_FILE]
+* force - overwrite an existing local file on pull (default: **false**) [$FORCE]
+* yes - skip the push confirmation prompt (default: **false**) [$YES]
+<!-- END GENERATED: cli state -->
+
+More info in [State](#state-1).
 
 Example
 ```bash
@@ -612,18 +646,20 @@ bin/ei-agent state --prefix=infralib --push --file=state.yaml
 
 ### provision
 
-Used by Infralib wrapper layer. `provision` is executed by a step pipeline. It wraps the Infralib output and, when a `wrapper` block is configured in the agent config, forwards raw stdout log lines and a compact plan summary to the backend over gRPC. Without a wrapper config the invocation is fully transparent. Infralib output goes only to the pipeline's normal stdout. All the OPTIONS are optional and any missing values fallback to running transparently.
+<!-- BEGIN GENERATED: cli provision -->
+Used by Infralib wrapper layer. `provision` is executed by a step pipeline. It wraps the Infralib output and, when a `wrapper` block is configured in the agent config, forwards raw stdout log lines and a compact plan summary to the backend over gRPC. Without a wrapper config the invocation is fully transparent. Infralib output goes only to the pipeline's normal stdout. All the options are optional and any missing values fallback to running transparently.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
-* wrapper-config - **optional** wrapper api config yaml (resolved from secret manager by the pipeline) [$WRAPPER_CONFIG]
-* step - **optional** step name for the current pipeline execution [$INFRALIB_STEP]
-* prefix-step - **optional** step name with cloud prefix [$TF_VAR_prefix]
-* command - **optional** infralib command to execute (plan | apply | plan-destroy | apply-destroy | argocd-plan | argocd-apply | argocd-plan-destroy | argocd-apply-destroy) [$COMMAND]
-* entrypoint - **optional** path to the infralib-tool entrypoint script (default: **entrypoint-core.sh**) [$INFRALIB_ENTRYPOINT]
-* campaign-id - **optional** agent-run identifier forwarded to the backend handshake; empty runs the wrapper transparently [$CAMPAIGN_ID]
-* pipeline-index - **optional** release iteration index forwarded to the backend handshake [$PIPELINE_INDEX]
-* insecure - **optional** allow insecure gRPC connection (default: **false**) [$INSECURE]
+* wrapper-config - wrapper api config yaml, resolved from secret manager by the pipeline [$WRAPPER_CONFIG]
+* step - step name for the current pipeline execution [$INFRALIB_STEP]
+* command - infralib command to execute (plan | apply | plan-destroy | apply-destroy | argocd-plan | argocd-apply | argocd-plan-destroy | argocd-apply-destroy) [$COMMAND]
+* entrypoint - path to the infralib-tool entrypoint script (default: **entrypoint-core.sh**) [$INFRALIB_ENTRYPOINT]
+* prefix-step - step name with cloud prefix [$TF_VAR_prefix]
+* campaign-id - campaign id for the current agent-orchestrated execution, forwarded to the backend handshake; empty runs the wrapper in transparent mode [$CAMPAIGN_ID]
+* pipeline-index - release iteration index for the current pipeline execution, forwarded in the backend handshake [$PIPELINE_INDEX]
+* insecure - allow insecure connections for the wrapper grpc connection (default: **false**) [$INSECURE]
+<!-- END GENERATED: cli provision -->
 
 ### Custom Parameters
 
@@ -635,34 +671,120 @@ Agent has helpful commands for managing custom parameters that can be used in th
 
 Optionally, prefix will be used to pull the config and config is used to check for an encryption module. If present, the created key will be encrypted with customer encryption. More info in [Encryption](#encryption).
 
+#### add-custom
+
+<!-- BEGIN GENERATED: cli add-custom -->
+Adds or updates a custom parameter that can be used in the config file with the `{{ .output-custom.key }}` replacement tag.
+
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
 * config - config file path and name, only needed when overriding an existing config [$CONFIG]
-* prefix - prefix used when creating cloud resources [$PREFIX]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
 * project-id - project id used when creating gcloud resources [$PROJECT_ID]
 * location - location used when creating gcloud resources [$LOCATION]
 * zone - zone used in gcloud run jobs [$ZONE]
-* google-application-credentials-json - optional, gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
 * oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
 * oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
 * oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
 * oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
 * azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
 * azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
-* azure-resource-group - existing azure resource group for the agent resources, defaults to `<prefix>-<location>` which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
-* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created `<prefix>-agent`; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
-* key - key for the custom parameter [$KEY]
-* value - value for the custom parameter [$VALUE]
-* overwrite - overwrite existing custom parameter value, default **false** [$OVERWRITE]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* key - **required**, key for the custom parameter [$KEY]
+* value - **required**, value for the custom parameter [$VALUE]
+* overwrite - overwrite existing custom parameter value (default: **false**) [$OVERWRITE]
+<!-- END GENERATED: cli add-custom -->
 
 Example
 ```bash
 bin/ei-agent add-custom --key=custom-key --value=custom-value
 ```
 
+#### delete-custom
+
+<!-- BEGIN GENERATED: cli delete-custom -->
+Deletes a custom parameter.
+
+OPTIONS:
+* logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
+* config - config file path and name, only needed when overriding an existing config [$CONFIG]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
+* project-id - project id used when creating gcloud resources [$PROJECT_ID]
+* location - location used when creating gcloud resources [$LOCATION]
+* zone - zone used in gcloud run jobs [$ZONE]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
+* oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
+* oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
+* oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
+* azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
+* azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* key - **required**, key for the custom parameter [$KEY]
+<!-- END GENERATED: cli delete-custom -->
+
+#### get-custom
+
+<!-- BEGIN GENERATED: cli get-custom -->
+Prints the value of a custom parameter.
+
+OPTIONS:
+* logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
+* config - config file path and name, only needed when overriding an existing config [$CONFIG]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
+* project-id - project id used when creating gcloud resources [$PROJECT_ID]
+* location - location used when creating gcloud resources [$LOCATION]
+* zone - zone used in gcloud run jobs [$ZONE]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
+* oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
+* oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
+* oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
+* azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
+* azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+* key - **required**, key for the custom parameter [$KEY]
+<!-- END GENERATED: cli get-custom -->
+
+#### list-custom
+
+<!-- BEGIN GENERATED: cli list-custom -->
+Lists all custom parameters created by the agent.
+
+OPTIONS:
+* logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
+* config - config file path and name, only needed when overriding an existing config [$CONFIG]
+* prefix - prefix used when creating cloud resources, defaults to the config prefix [$AWS_PREFIX, $PREFIX]
+* project-id - project id used when creating gcloud resources [$PROJECT_ID]
+* location - location used when creating gcloud resources [$LOCATION]
+* zone - zone used in gcloud run jobs [$ZONE]
+* google-application-credentials-json - gcloud service account credentials JSON string [$GOOGLE_APPLICATION_CREDENTIALS_JSON]
+* role-arn - role arn for assume role, used when creating aws resources in external account [$ROLE_ARN]
+* oci-region - oracle cloud region used when creating oracle resources [$OCI_REGION]
+* oci-compartment-id - oracle cloud compartment ocid where resources are created, selects the oracle provider when set [$OCI_COMPARTMENT_ID]
+* oci-profile - oracle cloud config file profile used for credentials, empty uses the default profile [$OCI_PROFILE]
+* oci-config-file - path to the oracle cloud config file used for credentials, empty uses ~/.oci/config [$OCI_CONFIG_FILE]
+* azure-subscription-id - azure subscription id where resources are created, selects the azure provider when set [$AZURE_SUBSCRIPTION_ID]
+* azure-location - azure location used when creating resources, required with azure-subscription-id [$AZURE_LOCATION]
+* azure-resource-group - existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location [$AZURE_RESOURCE_GROUP]
+* azure-managed-identity-id - resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity [$AZURE_MANAGED_IDENTITY_ID]
+<!-- END GENERATED: cli list-custom -->
+
 ### Version
 
+<!-- BEGIN GENERATED: cli version -->
 Prints the agent version, build date and commit hash.
+
+OPTIONS:
+* logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
+<!-- END GENERATED: cli version -->
 
 Example
 ```bash
@@ -673,26 +795,34 @@ bin/ei-agent version
 
 Config is provided with a YAML file:
 
+<!-- BEGIN GENERATED: config yaml -->
 ```yaml
 prefix: string
 sources:
   - url: https://github.com/entigolabs/entigo-infralib-release | path
     version: stable | semver | branch
+    force_version: bool
     include: []string
     exclude: []string
-    force_version: bool
     username: string
     password: string
+    insecure: bool
     repo_path: string
     ca_file: string
     use_oci_digests: bool
     verify_signature: bool
+agent_version: latest | semver
+base_image_source: string
+base_image_version: stable | semver
+enable_opentofu: deprecated - bool
+use_oci_proxy: bool
 destinations:
   - name: string
     git:
       url: string
       key: string
       key_password: string
+      insecure_host_key: bool
       username: string
       password: string
       author_name: string
@@ -711,34 +841,30 @@ notifications:
     api:
       url: string
       wrapper_url: string
-      insecure: bool
-      ca_file: string
       headers: map[string]string
       oauth:
         client_id: string
         client_secret: string
         token_url: string
         scopes: []string
+      insecure: bool
+      ca_file: string
 schedule:
   update_cron: string
-agent_version: latest | semver
-base_image_source: string
-base_image_version: stable | semver
-enable_opentofu: deprecated - bool
-use_oci_proxy: bool
 provider:
-  inputs: map[string]string
+  inputs: map[string]any
   aws:
-    default_tags:
-      tags: map[string]string
-    endpoints: map[string]string
     ignore_tags:
       key_prefixes: []string
       keys: []string
+    default_tags:
+      tags: map[string]string
+    endpoints: map[string]string
   kubernetes:
     ignore_annotations: []string
     ignore_labels: []string
 vpc:
+  attach: bool
   id: string
   subnet_ids: multiline string
   security_group_ids: multiline string
@@ -757,115 +883,138 @@ steps:
       security_group_ids: multiline string
     kubernetes_cluster_name: string
     argocd_namespace: string
-    modules:
-      - name: string
-        source: string
-        version: stable | semver
-        http_username: string
-        http_password: string
-        default_module: bool
-        inputs: map[string]interface{}
     provider:
-      inputs: map[string]string
+      inputs: map[string]any
       aws:
-        default_tags:
-          tags: map[string]string
-        endpoints: map[string]string
         ignore_tags:
           key_prefixes: []string
           keys: []string
+        default_tags:
+          tags: map[string]string
+        endpoints: map[string]string
       kubernetes:
         ignore_annotations: []string
         ignore_labels: []string
+    modules:
+      - name: string
+        source: string
+        http_username: string
+        http_password: string
+        version: stable | semver
+        default_module: bool
+        inputs: map[string]any
 ```
+<!-- END GENERATED: config yaml -->
 Complex values need to be as multiline strings with | symbol.
 
-Source version is overwritten by module version. Default version is **stable** which means latest release of the source repository.
-
-* prefix - prefix used for AWS/GCloud/Oracle resources, bucket folders/files and OpenTofu resources, limit 10 characters, overwritten by the prefix flag/env var
-* sources - list of source repositories for Entigo Infralib modules
-  * url - url of the source repository or path to the local directory. Path must start with `./` or `../` Path will set force_version to true and use `local` as the version. Path only works with the local pipeline execution type.
-  * version - highest version of Entigo Infralib modules to use
-  * include - list of module sources to exclusively include from the source repository
-  * exclude - list of module sources to exclude from the source repository
-  * force_version - sets the specified version to all modules that use this source, useful for specifying a branch or tag instead of semver or digest for OCI, default **false**. Modules with forced version always allow running in parallel during executions. **Warning!** Before changing from true to false, force a version that follows semver.
+<!-- BEGIN GENERATED: config fields -->
+* prefix - prefix used for AWS/GCloud/Oracle resources, bucket folders/files and OpenTofu resources, limit 10 characters, overwritten by the prefix flag/env var.
+* sources - list of source repositories for Entigo Infralib modules.
+  * url - **required**, url of the source repository or path to the local directory. Path must start with `./` or `../`. Path will set force_version to true and use `local` as the version. Path only works with the local pipeline execution type.
+  * version - highest version of Entigo Infralib modules to use, semver, branch or `stable` which means the latest release of the source repository. Overwritten by module version. Default: **stable**.
+  * force_version - sets the specified version to all modules that use this source, useful for specifying a branch or tag instead of semver or digest for OCI. Modules with forced version always allow running in parallel during executions. **Warning!** Before changing from true to false, force a version that follows semver. Default: **false**.
+  * include - list of module sources to exclusively include from the source repository.
+  * exclude - list of module sources to exclude from the source repository.
   * username - username for git or OCI registry authentication. Not needed for private Amazon ECR registries, the agent uses an authorization token from its AWS credentials. Cross-account registries require repository policies that allow the agent's principal to pull. The token is valid for 12 hours, manually started pipelines fail after that until the agent runs again.
-  * password - password for git or OCI registry authentication, it's recommended to use custom replacement tags, e.g. `"{{ .output-custom.git-password}}"`
+  * password - password for git or OCI registry authentication, it's recommended to use custom replacement tags, e.g. `"{{ .output-custom.git-password }}"`.
+  * insecure - skip certificate verification for the git or OCI registry connection. Default: **false**.
   * repo_path - path to the git repository root directory, default uses Go's TempDir to create a directory named after the repository url. Use debug logging to see the path. **Warning!** Agent prunes the repo to match the remote.
-  * ca_file - name of the CA certificate file in the `./ca-certificates` folder to use for git authentication
-  * use_oci_digests - use OCI digests for module sources instead of version tags when using OCI source with version tag, default **false**. For the Entigo Infralib release source this also pins the step base images to the digests from the release manifest starting from release v1.25.7, unless base_image_version is set
-  * verify_signature - verify the OCI index signature of an OCI source, true value forces use_oci_digests to true as well, default **false**. The index must be signed by the Release workflow of the GitHub repository the source is released from, found by naming convention: a source `<registry>/<org>/<name>-release` must be signed by `github.com/<org>/<name>` or `github.com/<org>/<name>-source`, any other source `<registry>/<org>/<name>` by `github.com/<org>/<name>`. Non-OCI sources and sources without an `<org>/<name>` path are skipped with a warning
-* destinations - list of destinations where the agent will push the generated step files, in addition to the default bucket
-  * name - name of the destination
-  * git - git repository must be accessible by the agent. For authentication, use either key or username/password. For the key and password, it's recommended to use custom replacement tags, e.g. `"{{ .output-custom.git-key }}"`
-    * url - url of the git repository
-    * key - PEM encoded private key for authentication
-    * key_password - optional, password for the private key
-    * insecure_host_key - accept any host key when using private key, default **false**
-    * username - username for authentication
-    * password - password for authentication
-    * author_name - author name for commits, default **Entigo Infralib Agent**
-    * author_email - author email for commits, default **no-reply@localhost**
-    * insecure - allow insecure connection, default **false**
-    * ca_file - name of the CA certificate file in the `./ca-certificates` folder to use for git authentication
-* notifications - send notifications with selected types, each notifier can only use one subtype
-  * name - name of the notifier
-  * context - optional, extra context added to the notification
-  * message_types - list of types of messages to send, possible values `started | approvals | sources | progress | schedule | success | failure`, default **`[approvals, failure]`**. More info in [Message types](#message-types)
-  * api - send notifications to a custom API
-    * url - url for the api
-    * wrapper_url - optional, enables gRPC connection while provisioning for sending logs and plan summaries. Full URL of the backend endpoint (`https://host[:port][/path]`). The path segment is preserved and prepended to gRPC method names. When omitted, [provision](#provision) runs the entrypoint transparently. When set, the config is stored in Secret Manager and injected into each pipeline execution as the `WRAPPER_CONFIG` env var.
-    * insecure - optional, skip certificate verification for the api and oauth token url, use plaintext for the wrapper gRPC connection, default **false**
-    * ca_file - optional, name of the CA certificate file in the `./ca-certificates` folder to trust for the api, wrapper and oauth token url connections
-    * headers - key-value pair of headers to add to the request
-    * oauth - optional oauth2 configuration for the api
-  * slack - send notifications to slack
-    * token - slack access token, it's recommended to use custom replacement tags, e.g. `"{{ .output-custom.slack-token }}"`
-    * channel_id - slack channel id
-  * teams - send notifications to teams
-    * webhook_url - webhook url for the teams channel, possible options include Teams Workflow or Power Automate, more info in [go-teams-notify GitHub](https://github.com/atc0005/go-teams-notify?tab=readme-ov-file#using-teams-client-workflows-context-option)
-* schedule - allows scheduling CodePipeline/Cloud Run Job executions. More info in [Scheduling](#scheduling)
+  * ca_file - name of the CA certificate file in the `./ca-certificates` folder to use for git authentication.
+  * use_oci_digests - use OCI digests for module sources instead of version tags when using OCI source with version tag. For the Entigo Infralib release source this also pins the step base images to the digests from the release manifest starting from release v1.25.7, unless base_image_version is set. Default: **false**.
+  * verify_signature - verify the OCI index signature of an OCI source, true value forces use_oci_digests to true as well. The index must be signed by the Release workflow of the GitHub repository the source is released from, found by naming convention: a source `<registry>/<org>/<name>-release` must be signed by `github.com/<org>/<name>` or `github.com/<org>/<name>-source`, any other source `<registry>/<org>/<name>` by `github.com/<org>/<name>`. Non-OCI sources and sources without an `<org>/<name>` path are skipped with a warning. Default: **false**.
+* agent_version - image version of Entigo Infralib Agent to use.
+* base_image_source - source of Entigo Infralib Base Image to use.
+* base_image_version - image version of Entigo Infralib Base Image to use, default uses the version from step.
+* enable_opentofu - **deprecated**, make Infralib use OpenTofu instead of Terraform. OpenTofu is always used, remove the field. Default: **true**.
+* use_oci_proxy - replace OCI source url host with proxy if registry proxy module has been applied, excluding modules that are part of the same step as the proxy module. Default: **false**.
+* destinations - list of destinations where the agent will push the generated step files, in addition to the default bucket.
+  * name - name of the destination.
+  * git - git repository must be accessible by the agent. For authentication, use either key or username/password. For the key and password, it's recommended to use custom replacement tags, e.g. `"{{ .output-custom.git-key }}"`.
+    * url - url of the git repository.
+    * key - PEM encoded private key for authentication.
+    * key_password - password for the private key.
+    * insecure_host_key - accept any host key when using private key. Default: **false**.
+    * username - username for authentication.
+    * password - password for authentication.
+    * author_name - author name for commits. Default: **Entigo Infralib Agent**.
+    * author_email - author email for commits. Default: **no-reply@localhost**.
+    * insecure - allow insecure connection. Default: **false**.
+    * ca_file - name of the CA certificate file in the `./ca-certificates` folder to use for git authentication.
+* notifications - send notifications with selected types, each notifier can only use one subtype.
+  * name - name of the notifier.
+  * context - extra context added to the notification.
+  * message_types - list of types of messages to send. Possible values: `started | approvals | modules | sources | progress | schedule | success | failure`. Default: **`[approvals, failure]`**. More info in [Message types](#message-types).
+  * slack - send notifications to slack.
+    * token - slack access token, it's recommended to use custom replacement tags, e.g. `"{{ .output-custom.slack-token }}"`.
+    * channel_id - slack channel id.
+  * teams - send notifications to teams.
+    * webhook_url - webhook url for the teams channel, possible options include Teams Workflow or Power Automate, more info in [go-teams-notify GitHub](https://github.com/atc0005/go-teams-notify?tab=readme-ov-file#using-teams-client-workflows-context-option).
+  * api - send notifications to a custom API.
+    * url - url for the api.
+    * wrapper_url - enables gRPC connection while provisioning for sending logs and plan summaries. Full URL of the backend endpoint (`https://host[:port][/path]`). The path segment is preserved and prepended to gRPC method names. When omitted, provision runs the entrypoint transparently. When set, the config is stored in Secret Manager and injected into each pipeline execution as the `WRAPPER_CONFIG` env var. More info in [provision](#provision).
+    * headers - key-value pair of headers to add to the request.
+    * oauth - oauth2 configuration for the api.
+      * client_id - **required**, oauth2 client id.
+      * client_secret - **required**, oauth2 client secret, it's recommended to use custom replacement tags.
+      * token_url - **required**, oauth2 token endpoint url.
+      * scopes - oauth2 scopes to request.
+    * insecure - skip certificate verification for the api and oauth token url, use plaintext for the wrapper gRPC connection. Default: **false**.
+    * ca_file - name of the CA certificate file in the `./ca-certificates` folder to trust for the api, wrapper and oauth token url connections.
+* schedule - allows scheduling CodePipeline/Cloud Run Job executions. More info in [Scheduling](#scheduling).
   * update_cron - cron expression in UTC for scheduling agent update executions.
-* agent_version - image version of Entigo Infralib Agent to use
-* base_image_source - source of Entigo Infralib Base Image to use
-* base_image_version - image version of Entigo Infralib Base Image to use, default uses the version from step
-* enable_opentofu - **deprecated**, make Infralib use OpenTofu instead of Terraform, default **true**.
-* use_oci_proxy - replace OCI source url host with proxy if registry proxy module has been applied, excluding modules that are part of the same step as the proxy module, default **false**
-* provider - provider values to add for all OpenTofu steps
-  * inputs - variables for provider tf file
-  * aws - aws provider default, ignore tags and endpoints to add
-  * kubernetes - kubernetes provider ignore annotations and labels to add
-* vpc - default vpc for the agent run and update jobs and for the steps. Steps attach to it unless `attach` is set to `false`, step vpc fields override the matching root fields and the module output based step defaults are only used without a root vpc. Only config and custom output replacement tags are supported, because the agent jobs are created before any module outputs exist. Removing it also removes the vpc from the agent jobs. Oracle agent pipelines only pick up changes on bootstrap. Azure agent jobs move to the Container Apps environment of the subnet, which must already exist; a job with a running execution isn't moved, run bootstrap after it finishes
-  * id - vpc id, gcloud network name
-  * subnet_ids - subnet ids, only the first one is used for gcloud, oracle and azure
-  * security_group_ids - security group ids, oracle uses them as NSG ids, not used by gcloud and azure
-* steps - list of steps to execute
-  * name - name of the step
-  * type - type of the step `terraform | argocd-apps`
-  * approve - **deprecated**, approval type for the step, possible values `minor | major | never | always | force | reject`, default **always**. More info in [Auto approval logic](#auto-approval-logic)
-  * manual_approve_update - approval type for the step when using the update command, possible values `always | changes | removes | never | reject`, default **removes**. More info in [Auto approval logic](#auto-approval-logic)
-  * manual_approve_run - approval type for the step when using the run command, possible values `always | changes | removes | never | reject`, default **changes**. More info in [Auto approval logic](#auto-approval-logic)
-  * base_image_source - source of Entigo Infralib Base Image to use
-  * base_image_version - image version of Entigo Infralib Base Image to use, default uses the newest module version
-  * vpc - vpc values to add
-    * attach - attach vpc to code build/cloud run job, empty fields are filled from the root vpc or, without a root vpc, from the typed output of a vpc module, default **nil**. When nil, the value is `true` for `argocd-apps` steps and for all steps when the root vpc is set
-    * id - vpc id for code build/cloud run job, gcloud default `{{ .toutput.vpc.vpc_name }}`, aws, oracle and azure default `{{ .toutput.vpc.vpc_id }}`
-    * subnet_ids - vpc subnet ids for code build/cloud run job/container instance, gcloud default `[{{ .toutput.vpc.private_subnets[0] }}]`, aws default `[{{ .toptout.vpc.control_subnets | .toutput.vpc.private_subnets }}]`, oracle default `[{{ .toutput.vpc.private_subnets[0] }}]`, azure default `[{{ .toutput.vpc.container_apps_subnets[0] }}]` (the step runs in the Container Apps environment that already uses the first subnet, the agent doesn't create one)
-    * security_group_ids - vpc security group ids for code build/cloud run job, oracle NSG ids, aws default `[{{ .toutput.vpc.pipeline_security_group }}]`, others no default, not used by gcloud and azure
-  * kubernetes_cluster_name - kubernetes cluster name for argocd-apps steps, gcloud default `{{ .toutput.gke.cluster_name }}`, aws default `{{ .toutput.eks.cluster_name }}`
-  * argocd_namespace - kubernetes namespace for argocd-apps steps, default **argocd**
-  * modules - list of modules to apply
-    * name - name of the module
-    * source - source of the OpenTofu module, can be an external git repository beginning with git:: or git@
-    * version - highest version of the module to use
-    * http_username - username for external repository authentication
-    * http_password - password for external repository authentication
-    * default_module - when using `tmodule` replacement, default module will be used if multiple modules of the same type exist, default **false**
-    * inputs - **optional**, map of inputs for the module, string values need to be quoted. If missing, inputs are optionally read from a yaml file that must be located in the `./config/<stepName>` directory with a name `<moduleName>.yaml`
-  * provider - provider values to add
-    * inputs - variables for provider tf file
-    * aws - aws provider default, ignore tags and endpoints to add
-    * kubernetes - kubernetes provider ignore annotations and labels to add
+* provider - provider values to add for all OpenTofu steps.
+  * inputs - variables for provider tf file.
+  * aws - aws provider default tags, ignore tags and endpoints to add.
+    * ignore_tags - tags the aws provider ignores.
+      * key_prefixes - tag key prefixes to ignore.
+      * keys - tag keys to ignore.
+    * default_tags - tags the aws provider adds to all resources.
+      * tags - tags to add.
+    * endpoints - custom aws service endpoints, keyed by service name.
+  * kubernetes - kubernetes provider ignore annotations and labels to add.
+    * ignore_annotations - annotations the kubernetes provider ignores.
+    * ignore_labels - labels the kubernetes provider ignores.
+* vpc - default vpc for the agent run and update jobs and for the steps. Steps attach to it unless `attach` is set to `false`, step vpc fields override the matching root fields and the module output based step defaults are only used without a root vpc. Only config and custom output replacement tags are supported, because the agent jobs are created before any module outputs exist. Removing it also removes the vpc from the agent jobs. Oracle agent pipelines only pick up changes on bootstrap. Azure agent jobs move to the Container Apps environment of the subnet, which must already exist; a job with a running execution isn't moved, run bootstrap after it finishes. The root vpc doesn't use `attach`.
+  * attach - attach vpc to code build/cloud run job, default **nil**. When nil, the value is `true` for `argocd-apps` steps and for all steps when the root vpc is set.
+  * id - vpc id, gcloud network name.
+  * subnet_ids - subnet ids, only the first one is used for gcloud, oracle and azure.
+  * security_group_ids - security group ids, oracle uses them as NSG ids, not used by gcloud and azure.
+* steps - list of steps to execute.
+  * name - **required**, name of the step.
+  * type - **required**, type of the step. Possible values: `terraform | argocd-apps`.
+  * approve - **deprecated**, approval type for the step. Replaced by manual_approve_run and manual_approve_update. Possible values: `minor | major | never | always | force | reject`. Default: **always**. More info in [Auto approval logic](#auto-approval-logic).
+  * manual_approve_run - approval type for the step when using the run command. Possible values: `always | changes | removes | never | reject`. Default: **changes**. More info in [Auto approval logic](#auto-approval-logic).
+  * manual_approve_update - approval type for the step when using the update command. Possible values: `always | changes | removes | never | reject`. Default: **removes**. More info in [Auto approval logic](#auto-approval-logic).
+  * base_image_source - source of Entigo Infralib Base Image to use.
+  * base_image_version - image version of Entigo Infralib Base Image to use, default uses the newest module version.
+  * vpc - vpc values to add for code build/cloud run job/container instance. Empty fields are filled from the root vpc or, without a root vpc, from the typed output of a vpc module: id gcloud default `{{ .toutput.vpc.vpc_name }}`, aws, oracle and azure default `{{ .toutput.vpc.vpc_id }}`; subnet_ids gcloud default `[{{ .toutput.vpc.private_subnets[0] }}]`, aws default `[{{ .toptout.vpc.control_subnets | .toutput.vpc.private_subnets }}]`, oracle default `[{{ .toutput.vpc.private_subnets[0] }}]`, azure default `[{{ .toutput.vpc.container_apps_subnets[0] }}]` (the step runs in the Container Apps environment that already uses the first subnet, the agent doesn't create one); security_group_ids aws default `[{{ .toutput.vpc.pipeline_security_group }}]`, others no default.
+    * attach - attach vpc to code build/cloud run job, default **nil**. When nil, the value is `true` for `argocd-apps` steps and for all steps when the root vpc is set.
+    * id - vpc id, gcloud network name.
+    * subnet_ids - subnet ids, only the first one is used for gcloud, oracle and azure.
+    * security_group_ids - security group ids, oracle uses them as NSG ids, not used by gcloud and azure.
+  * kubernetes_cluster_name - kubernetes cluster name for argocd-apps steps, gcloud default `{{ .toutput.gke.cluster_name }}`, aws default `{{ .toutput.eks.cluster_name }}`.
+  * argocd_namespace - kubernetes namespace for argocd-apps steps. Default: **argocd**.
+  * provider - provider values to add.
+    * inputs - variables for provider tf file.
+    * aws - aws provider default tags, ignore tags and endpoints to add.
+      * ignore_tags - tags the aws provider ignores.
+        * key_prefixes - tag key prefixes to ignore.
+        * keys - tag keys to ignore.
+      * default_tags - tags the aws provider adds to all resources.
+        * tags - tags to add.
+      * endpoints - custom aws service endpoints, keyed by service name.
+    * kubernetes - kubernetes provider ignore annotations and labels to add.
+      * ignore_annotations - annotations the kubernetes provider ignores.
+      * ignore_labels - labels the kubernetes provider ignores.
+  * modules - list of modules to apply.
+    * name - **required**, name of the module.
+    * source - source of the OpenTofu module, can be an external git repository beginning with git:: or git@.
+    * http_username - username for external repository authentication.
+    * http_password - password for external repository authentication.
+    * version - highest version of the module to use.
+    * default_module - when using `tmodule` replacement, default module will be used if multiple modules of the same type exist. Default: **false**.
+    * inputs - map of inputs for the module, string values need to be quoted. If missing, inputs are optionally read from a yaml file that must be located in the `./config/<stepName>` directory with a name `<moduleName>.yaml`.
+<!-- END GENERATED: config fields -->
 
 ### Including and excluding modules in sources
 
@@ -1101,12 +1250,16 @@ Using the import config, generate OpenTofu import commands with the `migrate-pla
 
 #### migrate-config
 
-Outputs a list of resources with instance indexes based on the state file that are not matched by the provided import file. More info in [Migration Helper](#migration-helper).
+<!-- BEGIN GENERATED: cli migrate-config -->
+Outputs a list of resources with instance indexes based on the state file that are not matched by the provided import file.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
-* state-file - path to the previous OpenTofu state file [$STATE_FILE]
-* import-file - **optional**, path to the import file [$IMPORT_FILE]
+* state-file - **required**, path to the previous OpenTofu state file [$STATE_FILE]
+* import-file - path to the import file [$IMPORT_FILE]
+<!-- END GENERATED: cli migrate-config -->
+
+More info in [Migration Helper](#migration-helper).
 
 Example
 ```bash
@@ -1115,14 +1268,18 @@ bin/ei-agent migrate-config --state-file=state-file.json
 
 #### migrate-plan
 
-Generates import and rm OpenTofu commands based on the input files. **Warning!** Always check the import and rm commands before executing them. More info in [Migration Helper](#migration-helper).
+<!-- BEGIN GENERATED: cli migrate-plan -->
+Generates import and rm OpenTofu commands based on the input files. **Warning!** Always check the import and rm commands before executing them.
 
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
-* state-file - path to the previous OpenTofu state file [$STATE_FILE]
-* plan-file - path to the OpenTofu plan file [$PLAN_FILE]
-* import-file - path to the import file [$IMPORT_FILE]
-* types-file - **optional**, path for type identifications file [$TYPES_FILE]
+* state-file - **required**, path to the previous OpenTofu state file [$STATE_FILE]
+* import-file - **required**, path to the import file [$IMPORT_FILE]
+* plan-file - **required**, path to the OpenTofu plan file [$PLAN_FILE]
+* types-file - path for type identifications file [$TYPES_FILE]
+<!-- END GENERATED: cli migrate-plan -->
+
+More info in [Migration Helper](#migration-helper).
 
 Example
 ```bash
@@ -1131,22 +1288,24 @@ bin/ei-agent migrate-plan --state-file=state-file.json --plan-file=plan.json --i
 
 #### migrate-validate
 
+<!-- BEGIN GENERATED: cli migrate-validate -->
 Validate an OpenTofu plan file based on the import config and infralib OpenTofu state. Outputs 3 types of warnings:
 1. If plan wants to create or remove a resource that should be in the infralib state file.
 2. If plan wants to create or remove a resource that has the same type as the type in the import file.
 3. If plan wants to change a value of a resource.
 
-More info in [Migration Helper](#migration-helper).
-
 OPTIONS:
 * logging - logging level (debug | info | warn | error) (default: **info**) [$LOGGING]
-* state-file - path to the new OpenTofu state file [$STATE_FILE]
-* plan-file - path to the OpenTofu plan file [$PLAN_FILE]
-* import-file - path to the import file [$IMPORT_FILE]
+* state-file - **required**, path to the new OpenTofu state file [$STATE_FILE]
+* import-file - **required**, path to the import file [$IMPORT_FILE]
+* plan-file - **required**, path to the OpenTofu plan file [$PLAN_FILE]
+<!-- END GENERATED: cli migrate-validate -->
+
+More info in [Migration Helper](#migration-helper).
 
 Example
 ```bash
-bin/ei-agent migrate-plan --state-file=state-file.json --import-file=import-file.yaml
+bin/ei-agent migrate-validate --state-file=state-file.json --import-file=import-file.yaml
 ```
 
 ### Import File

@@ -20,36 +20,36 @@ func appendBaseFlags(flags []cli.Flag) []cli.Flag {
 func appendCmdSpecificFlags(baseFlags []cli.Flag, cmd common.Command) []cli.Flag {
 	switch cmd {
 	case common.DeleteCommand:
-		return append(append(baseFlags, getProviderFlags()...), &yesFlag, &deleteBucketFlag, &deleteSAFlag)
+		return append(append(baseFlags, getProviderFlags(existingConfigFlag)...), &yesFlag, &deleteBucketFlag, &deleteSAFlag)
 	case common.UpdateCommand:
-		return append(append(baseFlags, getProviderFlags()...), &stepsFlag, &pipelineTypeFlag,
+		return append(append(baseFlags, getProviderFlags(&configFlag)...), &stepsFlag, &pipelineTypeFlag,
 			&logsPathFlag, &printLogsFlag, &terraformCacheFlag, &skipBucketDelayFlag, &offlineTrustBundleFlag)
 	case common.RunCommand:
-		return append(append(baseFlags, getProviderFlags()...), &allowParallelFlag, &stepsFlag,
+		return append(append(baseFlags, getProviderFlags(&configFlag)...), &allowParallelFlag, &stepsFlag,
 			&pipelineTypeFlag, &logsPathFlag, &printLogsFlag, &terraformCacheFlag, &skipBucketDelayFlag,
 			&offlineTrustBundleFlag)
 	case common.PullCommand:
-		return append(append(baseFlags, getProviderFlags()...), &forceFlag)
+		return append(append(baseFlags, getProviderFlags(existingConfigFlag)...), &forceFlag)
 	case common.SACommand:
-		return append(append(baseFlags, getProviderFlags()...), &rotateCredentialsFlag, &removeUserFlag, &trustRoleFlag)
+		return append(append(baseFlags, getProviderFlags(existingConfigFlag)...), &rotateCredentialsFlag, &removeUserFlag, &trustRoleFlag)
 	case common.ListCustomCommand:
-		return append(baseFlags, getProviderFlags()...)
+		return append(baseFlags, getProviderFlags(existingConfigFlag)...)
 	case common.StateCommand:
-		return append(append(baseFlags, getProviderFlags()...), &statePullFlag, &statePushFlag, &stateFileNameFlag,
-			&forceFlag, &yesFlag)
+		return append(append(baseFlags, getProviderFlags(stateConfigFlag)...), &statePullFlag, &statePushFlag,
+			&stateFileNameFlag, stateForceFlag, stateYesFlag)
 	case common.BootstrapCommand:
-		return append(append(baseFlags, getProviderFlags()...), &terraformCacheFlag, &startFlag)
+		return append(append(baseFlags, getProviderFlags(&configFlag)...), &terraformCacheFlag, &startFlag)
 	case common.DestroyCommand:
-		return append(append(baseFlags, getProviderFlags()...), &yesFlag, &stepsFlag, &pipelineTypeFlag, &logsPathFlag,
-			&printLogsFlag, &deletePipelinesFlag)
+		return append(append(baseFlags, getProviderFlags(existingConfigFlag)...), &yesFlag, destroyStepsFlag,
+			&pipelineTypeFlag, &logsPathFlag, &printLogsFlag, &deletePipelinesFlag)
 	case common.AddCustomCommand:
-		return append(append(baseFlags, getProviderFlags()...), &keyFlag, &valueFlag, &overwriteFlag)
+		return append(append(baseFlags, getProviderFlags(existingConfigFlag)...), &keyFlag, &valueFlag, &overwriteFlag)
 	case common.DeleteCustomCommand, common.GetCustomCommand:
-		return append(append(baseFlags, getProviderFlags()...), &keyFlag)
+		return append(append(baseFlags, getProviderFlags(existingConfigFlag)...), &keyFlag)
 	case common.MigratePlanCommand:
 		return append(baseFlags, &stateFileFlag, importFileFlag(true), &planFileFlag, &typesFileFlag)
 	case common.MigrateValidateCommand:
-		return append(baseFlags, &stateFileFlag, importFileFlag(true), &planFileFlag)
+		return append(baseFlags, newStateFileFlag, importFileFlag(true), &planFileFlag)
 	case common.MigrateConfigCommand:
 		return append(baseFlags, &stateFileFlag, importFileFlag(false))
 	case common.ProvisionCommand:
@@ -60,9 +60,9 @@ func appendCmdSpecificFlags(baseFlags []cli.Flag, cmd common.Command) []cli.Flag
 	}
 }
 
-func getProviderFlags() []cli.Flag {
+func getProviderFlags(config cli.Flag) []cli.Flag {
 	return []cli.Flag{
-		&configFlag,
+		config,
 		&prefixFlag,
 		&projectIdFlag,
 		&locationFlag,
@@ -80,12 +80,30 @@ func getProviderFlags() []cli.Flag {
 	}
 }
 
+func withUsage[T any, C any, VC cli.ValueCreator[T, C]](flag *cli.FlagBase[T, C, VC], usage string) *cli.FlagBase[T, C, VC] {
+	copied := *flag
+	copied.Usage = usage
+	return &copied
+}
+
+var existingConfigFlag = withUsage(&configFlag, "config file path and name, only needed when overriding an existing config")
+
+var stateConfigFlag = withUsage(&configFlag, "config file path and name, used to read the prefix")
+
+var destroyStepsFlag = withUsage(&stepsFlag, "comma separated list of steps to destroy")
+
+var stateForceFlag = withUsage(&forceFlag, "overwrite an existing local file on pull")
+
+var stateYesFlag = withUsage(&yesFlag, "skip the push confirmation prompt")
+
+var newStateFileFlag = withUsage(&stateFileFlag, "path to the new OpenTofu state file")
+
 var azureSubscriptionIdFlag = cli.StringFlag{
 	Name:        "azure-subscription-id",
 	Aliases:     []string{"asid"},
 	Sources:     cli.EnvVars(common.AzureSubscriptionIdEnv),
 	Value:       "",
-	Usage:       "azure subscription id where resources are created; selects the azure provider when set",
+	Usage:       "azure subscription id where resources are created, selects the azure provider when set",
 	Destination: &flags.Azure.SubscriptionId,
 	Required:    false,
 }
@@ -95,7 +113,7 @@ var azureLocationFlag = cli.StringFlag{
 	Aliases:     []string{"aloc"},
 	Sources:     cli.EnvVars(model.AzureRegion),
 	Value:       "",
-	Usage:       "azure location used when creating resources",
+	Usage:       "azure location used when creating resources, required with azure-subscription-id",
 	Destination: &flags.Azure.Location,
 	Required:    false,
 }
@@ -105,7 +123,7 @@ var azureResourceGroupFlag = cli.StringFlag{
 	Aliases:     []string{"arg"},
 	Sources:     cli.EnvVars(common.AzureResourceGroupEnv),
 	Value:       "",
-	Usage:       "existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates",
+	Usage:       "existing azure resource group for the agent resources, defaults to <prefix>-<location> which the agent creates and deletes when empty; a provided group must not be shared by the same prefix in another location",
 	Destination: &flags.Azure.ResourceGroup,
 	Required:    false,
 }
@@ -115,7 +133,7 @@ var azureManagedIdentityIdFlag = cli.StringFlag{
 	Aliases:     []string{"amid"},
 	Sources:     cli.EnvVars(common.AzureManagedIdentityIdEnv),
 	Value:       "",
-	Usage:       "resource id of an existing user-assigned managed identity for the jobs, the agent creates one when empty",
+	Usage:       "resource id of an existing user-assigned managed identity the jobs run as, instead of the agent-created <prefix>-agent; the agent assigns it the same roles and removes them on delete, but doesn't delete the identity",
 	Destination: &flags.Azure.ManagedIdentityId,
 	Required:    false,
 }
@@ -125,7 +143,7 @@ var oracleRegionFlag = cli.StringFlag{
 	Aliases:     []string{"or"},
 	Sources:     cli.EnvVars(model.OracleRegion),
 	Value:       "",
-	Usage:       "oracle cloud region used when creating resources",
+	Usage:       "oracle cloud region used when creating oracle resources",
 	Destination: &flags.Oracle.Region,
 	Required:    false,
 }
@@ -135,7 +153,7 @@ var oracleCompartmentIdFlag = cli.StringFlag{
 	Aliases:     []string{"oci-comp"},
 	Sources:     cli.EnvVars(common.OracleCompartmentIdEnv),
 	Value:       "",
-	Usage:       "oracle cloud compartment ocid where resources are created; selects the oracle provider when set",
+	Usage:       "oracle cloud compartment ocid where resources are created, selects the oracle provider when set",
 	Destination: &flags.Oracle.CompartmentId,
 	Required:    false,
 }
@@ -145,7 +163,7 @@ var oracleProfileFlag = cli.StringFlag{
 	Aliases:     []string{"op"},
 	Sources:     cli.EnvVars(common.OracleProfileEnv),
 	Value:       "",
-	Usage:       "oracle cloud config file profile used for credentials; empty uses the default profile",
+	Usage:       "oracle cloud config file profile used for credentials, empty uses the default profile",
 	Destination: &flags.Oracle.Profile,
 	Required:    false,
 }
@@ -155,7 +173,7 @@ var oracleConfigFileFlag = cli.StringFlag{
 	Aliases:     []string{"ocf"},
 	Sources:     cli.EnvVars(common.OracleConfigFileEnv),
 	Value:       "",
-	Usage:       "path to the oracle cloud config file used for credentials; empty uses ~/.oci/config",
+	Usage:       "path to the oracle cloud config file used for credentials, empty uses ~/.oci/config",
 	Destination: &flags.Oracle.ConfigFile,
 	Required:    false,
 }
@@ -177,7 +195,7 @@ var loggingFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("LOGGING"),
 	DefaultText: "info",
 	Value:       "info",
-	Usage:       "set logging level (debug | info | warn | error)",
+	Usage:       "logging level (debug | info | warn | error)",
 	Destination: &flags.LogLevel,
 }
 
@@ -186,7 +204,7 @@ var configFlag = cli.StringFlag{
 	Aliases:     []string{"c"},
 	Sources:     cli.EnvVars("CONFIG"),
 	Value:       "",
-	Usage:       "set config file",
+	Usage:       "config file path and name, only needed for first run or when overriding an existing config",
 	Destination: &flags.Config,
 	Required:    false,
 }
@@ -197,7 +215,7 @@ var prefixFlag = cli.StringFlag{
 	Sources:     cli.EnvVars(common.AwsPrefixEnv, common.PrefixEnv),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "prefix used when creating cloud resources",
+	Usage:       "prefix used when creating cloud resources, defaults to the config prefix",
 	Destination: &flags.Prefix,
 	Required:    false,
 }
@@ -240,7 +258,7 @@ var zoneFlag = cli.StringFlag{
 	Sources:     cli.EnvVars(common.GCloudZoneEnv),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "zone used in run jobs",
+	Usage:       "zone used in gcloud run jobs",
 	Destination: &flags.GCloud.Zone,
 }
 
@@ -250,7 +268,7 @@ var gcloudCredentialsJsonFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("GOOGLE_APPLICATION_CREDENTIALS_JSON"),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "gcloud credentials json content",
+	Usage:       "gcloud service account credentials JSON string",
 	Destination: &flags.GCloud.CredentialsJson,
 }
 
@@ -287,7 +305,7 @@ var deleteBucketFlag = cli.BoolFlag{
 	Name:        "delete-bucket",
 	Aliases:     []string{"db"},
 	Sources:     cli.EnvVars("DELETE_BUCKET"),
-	Usage:       "delete the bucket used by OpenTofu state",
+	Usage:       "delete the bucket used by OpenTofu state. For Oracle, the agent-owned KMS vault and key that encrypt the bucket are scheduled for deletion (revertible in the console for ~7 days) only when the bucket is deleted",
 	Destination: &flags.Delete.DeleteBucket,
 }
 
@@ -295,7 +313,7 @@ var deleteSAFlag = cli.BoolFlag{
 	Name:        "delete-service-account",
 	Aliases:     []string{"dsa"},
 	Sources:     cli.EnvVars("DELETE_SERVICE_ACCOUNT"),
-	Usage:       "delete the service account created by service-account command",
+	Usage:       "delete the service account created by service-account command. On Azure the app registration is also purged from deleted items, which needs the Application Administrator or Cloud Application Administrator role, otherwise it stays restorable for 30 days",
 	Destination: &flags.Delete.DeleteServiceAccount,
 }
 
@@ -303,7 +321,7 @@ var deletePipelinesFlag = cli.BoolFlag{
 	Name:        "delete-pipelines",
 	Aliases:     []string{"dp"},
 	Sources:     cli.EnvVars("DELETE_PIPELINES"),
-	Usage:       "delete the step pipelines after a successful destroy",
+	Usage:       "delete the step pipelines after the step is destroyed successfully. Needed when a later destroyed step removes resources used by the pipelines of earlier destroyed steps, e.g. the Azure container apps environment for the VPN",
 	Destination: &flags.Delete.DeletePipelines,
 }
 
@@ -311,7 +329,7 @@ var stepsFlag = cli.StringSliceFlag{
 	Name:        "steps",
 	Aliases:     []string{"s"},
 	Sources:     cli.EnvVars("STEPS"),
-	Usage:       "steps to run",
+	Usage:       "comma separated list of steps to run",
 	Destination: &flags.Steps,
 }
 
@@ -321,7 +339,7 @@ var pipelineTypeFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("PIPELINE_TYPE"),
 	DefaultText: string(common.PipelineTypeCloud),
 	Value:       string(common.PipelineTypeCloud),
-	Usage:       "pipeline type (local | cloud)",
+	Usage:       "pipeline execution type (local | cloud), local is meant to be run inside the infralib image",
 	Destination: &flags.Pipeline.Type,
 	Required:    false,
 }
@@ -332,7 +350,7 @@ var logsPathFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("LOGS_PATH"),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "path for storing logs when running local pipelines",
+	Usage:       "path for storing OpenTofu/helm logs when running local pipelines",
 	Destination: &flags.Pipeline.LogsPath,
 	Required:    false,
 }
@@ -341,7 +359,7 @@ var printLogsFlag = cli.BoolFlag{
 	Name:        "print-logs",
 	Aliases:     []string{"pl"},
 	Sources:     cli.EnvVars("PRINT_LOGS"),
-	Usage:       "print OpenTofu/helm logs to stdout when using local pipelines",
+	Usage:       "print OpenTofu/helm logs to stdout when using local execution",
 	Value:       true,
 	DefaultText: "true",
 	Destination: &flags.Pipeline.PrintLogs,
@@ -352,7 +370,7 @@ var terraformCacheFlag = cli.GenericFlag{
 	Name:        "terraform-cache",
 	Aliases:     []string{"tc"},
 	Sources:     cli.EnvVars("TERRAFORM_CACHE"),
-	Usage:       "use OpenTofu caching",
+	Usage:       "use OpenTofu caching, pipeline-type local overrides the default to false",
 	DefaultText: "true",
 	Value:       &flags.Pipeline.TerraformCache,
 	Required:    false,
@@ -362,7 +380,7 @@ var startFlag = cli.BoolFlag{
 	Name:        "start",
 	Aliases:     []string{"st"},
 	Sources:     cli.EnvVars("START"),
-	Usage:       "start",
+	Usage:       "start pipeline execution after creating",
 	Value:       true,
 	Destination: &flags.Start,
 	Required:    false,
@@ -372,7 +390,7 @@ var forceFlag = cli.BoolFlag{
 	Name:        "force",
 	Aliases:     []string{"f"},
 	Sources:     cli.EnvVars("FORCE"),
-	Usage:       "force",
+	Usage:       "overwrite existing local files. **Warning!** Force deletes the /config subfolder before writing",
 	Value:       false,
 	Destination: &flags.Force,
 	Required:    false,
@@ -382,7 +400,7 @@ var keyFlag = cli.StringFlag{
 	Name:        "key",
 	Aliases:     []string{"k"},
 	Sources:     cli.EnvVars("KEY"),
-	Usage:       "parameter key",
+	Usage:       "key for the custom parameter",
 	Value:       "",
 	Destination: &flags.Params.Key,
 	Required:    true,
@@ -392,7 +410,7 @@ var valueFlag = cli.StringFlag{
 	Name:        "value",
 	Aliases:     []string{"v"},
 	Sources:     cli.EnvVars("VALUE"),
-	Usage:       "parameter value",
+	Usage:       "value for the custom parameter",
 	Value:       "",
 	Destination: &flags.Params.Value,
 	Required:    true,
@@ -402,7 +420,7 @@ var overwriteFlag = cli.BoolFlag{
 	Name:        "overwrite",
 	Aliases:     []string{"o"},
 	Sources:     cli.EnvVars("OVERWRITE"),
-	Usage:       "overwrite existing parameter",
+	Usage:       "overwrite existing custom parameter value",
 	Value:       false,
 	Destination: &flags.Params.Overwrite,
 	Required:    false,
@@ -414,7 +432,7 @@ var stateFileFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("STATE_FILE"),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "path for OpenTofu state file",
+	Usage:       "path to the previous OpenTofu state file",
 	Destination: &flags.Migrate.StateFile,
 	Required:    true,
 }
@@ -426,7 +444,7 @@ func importFileFlag(required bool) *cli.StringFlag {
 		Sources:     cli.EnvVars("IMPORT_FILE"),
 		DefaultText: "",
 		Value:       "",
-		Usage:       "path for import file",
+		Usage:       "path to the import file",
 		Destination: &flags.Migrate.ImportFile,
 		Required:    required,
 	}
@@ -438,7 +456,7 @@ var planFileFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("PLAN_FILE"),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "path for OpenTofu plan file",
+	Usage:       "path to the OpenTofu plan file",
 	Destination: &flags.Migrate.PlanFile,
 	Required:    true,
 }
@@ -458,7 +476,7 @@ var rotateCredentialsFlag = cli.BoolFlag{
 	Name:        "rotate-credentials",
 	Aliases:     []string{"rc"},
 	Sources:     cli.EnvVars("ROTATE_CREDENTIALS"),
-	Usage:       "rotate credentials of the service account",
+	Usage:       "generate new credentials for an existing service account. **Warning!** This will delete any previous keys",
 	Value:       false,
 	Destination: &flags.ServiceAccount.RotateCredentials,
 	Required:    false,
@@ -468,7 +486,7 @@ var removeUserFlag = cli.BoolFlag{
 	Name:        "remove-user",
 	Aliases:     []string{"ru"},
 	Sources:     cli.EnvVars("REMOVE_USER"),
-	Usage:       "remove existing aws user, gcloud keys or azure app registration when using trusted role",
+	Usage:       "used with trust-role, removes an existing service account user in AWS, credentials in GCloud or the app registration in Azure",
 	Value:       false,
 	Destination: &flags.ServiceAccount.RemoveUser,
 	Required:    false,
@@ -480,7 +498,7 @@ var trustRoleFlag = cli.StringFlag{
 	Sources:     cli.EnvVars("TRUST_ROLE"),
 	DefaultText: "",
 	Value:       "",
-	Usage:       "aws arn, gcloud principal or azure \"<oidc issuer url>|<subject>\" to trust instead of generating keys",
+	Usage:       "instead of generating keys adds a trust relationship in AWS role or allows impersonation of the service account in GCloud. Value needs to be arn for AWS and full principal for GCloud, e.g. serviceAccount:email or user:email. Not supported on Oracle Cloud (no impersonation), where the command always outputs an API signing key and a ready-to-paste ~/.oci/config profile. On Azure creates a managed identity instead, which has no secrets, so the CI/CD system signs in with its own OIDC token: the value is \"<oidc issuer url>|<subject>\", e.g. \"https://token.actions.githubusercontent.com|repo:org/repo:ref:refs/heads/main\", and the command outputs the client, tenant and subscription ids for the CI/CD system's Azure login",
 	Destination: &flags.ServiceAccount.TrustRole,
 	Required:    false,
 }
@@ -490,7 +508,7 @@ var wrapperConfigFlag = cli.StringFlag{
 	Aliases:     []string{"wc"},
 	Sources:     cli.EnvVars(model.WrapperConfigEnv),
 	Value:       "",
-	Usage:       "wrapper api config yaml; resolved from secret manager at job start",
+	Usage:       "wrapper api config yaml, resolved from secret manager by the pipeline",
 	Destination: &flags.Wrapper.Config,
 	Required:    false,
 }
@@ -508,7 +526,7 @@ var commandFlag = cli.StringFlag{
 	Name:        "command",
 	Sources:     cli.EnvVars("COMMAND"),
 	Value:       "",
-	Usage:       "infralib command to execute",
+	Usage:       "infralib command to execute (plan | apply | plan-destroy | apply-destroy | argocd-plan | argocd-apply | argocd-plan-destroy | argocd-apply-destroy)",
 	Destination: &flags.Wrapper.Command,
 	Required:    false,
 }
@@ -526,7 +544,7 @@ var prefixStepFlag = cli.StringFlag{
 	Name:        "prefix-step",
 	Sources:     cli.EnvVars("TF_VAR_prefix"),
 	Value:       "",
-	Usage:       "step name with prefix",
+	Usage:       "step name with cloud prefix",
 	Destination: &flags.Wrapper.PrefixStep,
 	Required:    false,
 }
@@ -535,7 +553,7 @@ var campaignIdFlag = cli.StringFlag{
 	Name:        "campaign-id",
 	Sources:     cli.EnvVars("CAMPAIGN_ID"),
 	Value:       "",
-	Usage:       "campaign id for the current agent-orchestrated execution; empty runs the wrapper in transparent mode",
+	Usage:       "campaign id for the current agent-orchestrated execution, forwarded to the backend handshake; empty runs the wrapper in transparent mode",
 	Destination: &flags.Wrapper.CampaignId,
 	Required:    false,
 }

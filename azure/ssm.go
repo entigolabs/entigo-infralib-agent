@@ -40,6 +40,10 @@ func newMissingSSM(ctx context.Context) *SSM {
 
 func (s *SSM) AddEncryptionKeyId(_ string) {}
 
+func (s *SSM) GetCustomParameter(name string) (*model.Parameter, error) {
+	return s.GetParameter(name)
+}
+
 func (s *SSM) GetParameter(name string) (*model.Parameter, error) {
 	value, found, err := s.readSecret(secretName(name))
 	if err != nil {

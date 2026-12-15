@@ -165,3 +165,7 @@ func (b *BoolPtrFlag) String() string {
 	}
 	return strconv.FormatBool(*b.Value)
 }
+
+func (b *BoolPtrFlag) SchemaType() string {
+	return "boolean"
+}
