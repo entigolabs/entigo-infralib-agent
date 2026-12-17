@@ -49,7 +49,7 @@ func Blocks() (map[string]string, error) {
 		return nil, err
 	}
 	blocks["config yaml"] = configExample(fields)
-	blocks["config fields"] = configList(fields, 0, true)
+	blocks["config fields"] = configList(fields, 0)
 	return blocks, nil
 }
 

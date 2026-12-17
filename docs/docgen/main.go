@@ -12,7 +12,7 @@ import (
 
 func main() {
 	readme := flag.String("readme", "", "README file to update in place")
-	out := flag.String("out", "", "directory for config.schema.json, config.md, cli.json and cli.md")
+	out := flag.String("out", "", "directory for config.schema.json and cli.json")
 	flag.Parse()
 	if *readme == "" && *out == "" {
 		log.Fatal("Nothing to generate, set -readme and/or -out")
@@ -52,18 +52,7 @@ func writeFiles(dir string) error {
 	if err = writeJSON(filepath.Join(dir, "config.schema.json"), schema); err != nil {
 		return err
 	}
-	configMarkdown, err := docs.ConfigMarkdown()
-	if err != nil {
-		return err
-	}
-	if err = os.WriteFile(filepath.Join(dir, "config.md"), []byte(configMarkdown), 0644); err != nil {
-		return err
-	}
-	app := docs.CLI()
-	if err = writeJSON(filepath.Join(dir, "cli.json"), app); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, "cli.md"), []byte(app.Markdown()), 0644)
+	return writeJSON(filepath.Join(dir, "cli.json"), docs.CLI())
 }
 
 func writeJSON(path string, value any) error {

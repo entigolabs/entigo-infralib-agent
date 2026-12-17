@@ -161,7 +161,7 @@ The command descriptions and options in [Commands](#commands) and the config ref
 
 Then update README.md with `go generate ./docs`. `go test ./docs` fails when README.md is out of date or a config field has no doc comment. Text outside the markers, such as examples and links, is edited by hand.
 
-Each release also includes `config.schema.json`, `config.md`, `cli.json` and `cli.md`, generated with `go run ./docs/docgen -out dist`.
+After each release the `Docs PR` workflow generates `config.schema.json` and `cli.json` with `go run ./docs/docgen -out dist` and opens a pull request in [entigo-web](https://github.com/entigolabs/entigo-web) when they changed.
 
 ## Installation
 

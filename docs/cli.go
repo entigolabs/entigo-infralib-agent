@@ -38,15 +38,6 @@ func CLI() App {
 	return App{Name: app.Name, Usage: app.Usage, Commands: Commands()}
 }
 
-func (a App) Markdown() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n%s\n", a.Name, a.Usage)
-	for _, cmd := range a.Commands {
-		fmt.Fprintf(&b, "\n## %s\n\n%s\n", cmd.Name, cmd.Markdown())
-	}
-	return b.String()
-}
-
 func Commands() []Command {
 	var commands []Command
 	for _, cmd := range agentcli.NewApp().Commands {
