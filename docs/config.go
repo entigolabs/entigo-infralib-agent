@@ -274,30 +274,22 @@ func goTypeName(t reflect.Type) string {
 	return t.Kind().String()
 }
 
-func ConfigMarkdown() (string, error) {
-	fields, err := ConfigFields()
-	if err != nil {
-		return "", err
-	}
-	return "# Config\n\n" + configExample(fields) + "\n\n" + configList(fields, 0, false) + "\n", nil
-}
-
 func configExample(fields []ConfigField) string {
 	return "```yaml\n" + configYAML(fields, 0) + "```"
 }
 
-func configList(fields []ConfigField, depth int, readme bool) string {
+func configList(fields []ConfigField, depth int) string {
 	var lines []string
 	for _, f := range fields {
-		lines = append(lines, fmt.Sprintf("%s* %s - %s", strings.Repeat("  ", depth), f.Name, fieldText(f, readme)))
+		lines = append(lines, fmt.Sprintf("%s* %s - %s", strings.Repeat("  ", depth), f.Name, fieldText(f)))
 		if len(f.Children) > 0 {
-			lines = append(lines, configList(f.Children, depth+1, readme))
+			lines = append(lines, configList(f.Children, depth+1))
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func fieldText(f ConfigField, readme bool) string {
+func fieldText(f ConfigField) string {
 	var b strings.Builder
 	if f.Doc.Required {
 		b.WriteString("**required**, ")
@@ -312,7 +304,7 @@ func fieldText(f ConfigField, readme bool) string {
 	if f.Doc.DefaultText != "" {
 		fmt.Fprintf(&b, " Default: **%s**.", formatDefault(f))
 	}
-	if f.Doc.ReadmeLink != "" && readme {
+	if f.Doc.ReadmeLink != "" {
 		fmt.Fprintf(&b, " More info in %s.", f.Doc.ReadmeLink)
 	}
 	return b.String()
