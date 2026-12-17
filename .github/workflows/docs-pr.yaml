@@ -1,6 +1,8 @@
 name: Docs PR
 
 on:
+  push:
+    branches: [ docs-pr ]
   workflow_call:
     inputs:
       tag:
@@ -48,7 +50,7 @@ jobs:
         working-directory: entigo-web
         env:
           GH_TOKEN: ${{ secrets.DOCS_PAT }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || 'v1.15.8' }}
         run: |
           set -euo pipefail
           mkdir -p "$DOCS_PATH"
