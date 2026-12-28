@@ -55,7 +55,7 @@ const TofuTfTool = "tofu"
 type ConfigSource struct {
 	// url of the source repository or path to the local directory. Path must start with `./` or `../`. Path will set
 	// force_version to true and use `local` as the version. Path only works with the local pipeline execution type
-	URL string `yaml:"url" required:"true" hint:"https://github.com/entigolabs/entigo-infralib-release | path"`
+	URL string `yaml:"url" required:"true" hint:"oci://public.ecr.aws/entigolabs/entigo-infralib-release | path"`
 	// highest version of Entigo Infralib modules to use, semver, branch or `stable` which means the latest release of
 	// the source repository. Overwritten by module version
 	Version string `yaml:"version,omitempty" default:"stable" hint:"stable | semver | branch"`

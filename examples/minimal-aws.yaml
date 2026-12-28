@@ -1,5 +1,5 @@
 sources:
-  - url: https://github.com/entigolabs/entigo-infralib-release
+  - url: oci://public.ecr.aws/entigolabs/entigo-infralib-release
 prefix: dev
 steps:
   - name: net
