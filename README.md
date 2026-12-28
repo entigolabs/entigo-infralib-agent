@@ -53,7 +53,7 @@ Full configuration reference, command flags, and operational guides: **[docs.ent
 Entigo Infralib Agent is licensed under the **GNU Affero General Public
 License v3.0**. The full text is in [LICENSE](LICENSE). The
 [Infralib modules](https://github.com/entigolabs/entigo-infralib) and the
-[module releases](https://github.com/entigolabs/entigo-infralib-release) are
+[module releases](https://github.com/entigolabs/entigo-infralib/releases) are
 under the same license.
 
 What this means in practice:
@@ -799,7 +799,7 @@ Config is provided with a YAML file:
 ```yaml
 prefix: string
 sources:
-  - url: https://github.com/entigolabs/entigo-infralib-release | path
+  - url: oci://public.ecr.aws/entigolabs/entigo-infralib-release | path
     version: stable | semver | branch
     force_version: bool
     include: []string
@@ -1031,7 +1031,7 @@ For modules in steps with type `argocd-apps`, agent currently prefixes the `k8s`
 Example
 ```yaml
 sources:
-  - url: https://github.com/entigolabs/entigo-infralib-release
+  - url: oci://public.ecr.aws/entigolabs/entigo-infralib-release
     exclude: ["argocd"]
     include:
       - aws/eks
